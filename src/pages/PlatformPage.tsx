@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
-import type { PlatformMerchant, PlatformStats, PlatformStore, TemplateSummary, VnpaySettings } from '../lib/types'
+import type { AiJob, PlatformMerchant, PlatformStats, PlatformStore, TemplateSummary, VnpaySettings } from '../lib/types'
 import { starterHome } from '../builder/sections'
 
 type Props = { token: string; notify: (message: string) => void; section?: string }
@@ -188,6 +188,31 @@ function Templates({ token, notify, onChange }: Omit<Props, 'section'> & { onCha
     await query.refetch()
     onChange()
   }
+  // AI: the job's result becomes an unpublished AI template; poll the job list until nothing is running.
+  const [ai, setAi] = useState({ name: '', brief: '' })
+  const jobs = useQuery<AiJob[]>(['platform-ai-jobs'], () => apiRequest('/platform/ai/templates', { token }), { initialData: [] })
+  const running = jobs.data.some((j) => j.status === 'PENDING' || j.status === 'RUNNING')
+  const wasRunning = useRef(false)
+  useEffect(() => {
+    if (running) wasRunning.current = true
+    else if (wasRunning.current) {
+      wasRunning.current = false
+      void refresh()
+    }
+    if (!running) return
+    const timer = setInterval(() => void jobs.refetch(), 2000)
+    return () => clearInterval(timer)
+  }, [running])
+  const aiMutation = useMutation<typeof ai, unknown>(
+    (input) => apiRequest('/platform/ai/templates', { method: 'POST', token, body: JSON.stringify(input) }),
+    {
+      onSuccess: async () => {
+        setAi({ name: '', brief: '' })
+        await jobs.refetch()
+      },
+      onError: notify,
+    },
+  )
   const saveMutation = useMutation<typeof form, TemplateSummary>(
     ({ id, ...input }) =>
       id
@@ -251,6 +276,34 @@ function Templates({ token, notify, onChange }: Omit<Props, 'section'> & { onCha
             </button>
           ) : null}
         </div>
+      </form>
+      <form
+        className="panel form-grid"
+        onSubmit={(e) => {
+          e.preventDefault()
+          aiMutation.mutate(ai).catch(() => undefined)
+        }}
+      >
+        <h3>Generate a template with AI</h3>
+        <label>
+          Template name
+          <input value={ai.name} onChange={(e) => setAi({ ...ai, name: e.target.value })} placeholder="e.g. Coffee shop" />
+        </label>
+        <label>
+          Brief
+          <textarea value={ai.brief} onChange={(e) => setAi({ ...ai, brief: e.target.value })} rows={3} />
+        </label>
+        <div className="actions">
+          <button type="submit" disabled={!ai.name.trim() || ai.brief.trim().length < 10 || aiMutation.isPending}>
+            Generate
+          </button>
+          {running ? <span className="badge">Generating…</span> : null}
+        </div>
+        {jobs.data.filter((j) => j.status === 'FAILED').slice(0, 3).map((j) => (
+          <div className="notice" key={j.id}>
+            Failed: {j.brief.slice(0, 50)} — {j.error}
+          </div>
+        ))}
       </form>
       <div className="panel flush">
         {query.error ? <div className="notice">{query.error}</div> : null}

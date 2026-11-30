@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
-import type { PageProps, PageSummary, TemplateSummary } from '../lib/types'
+import type { AiJob, PageProps, PageSummary, TemplateSummary } from '../lib/types'
 import { starterHome } from '../builder/sections'
 
 export function PagesPage({ store, token, notify }: PageProps) {
@@ -22,6 +22,34 @@ export function PagesPage({ store, token, notify }: PageProps) {
     },
     onError: notify,
   })
+
+  // AI generation: post a brief, poll the job, then turn its result into a page with the normal create-page call.
+  const [brief, setBrief] = useState('')
+  const [jobId, setJobId] = useState('')
+  const jobs = useQuery<AiJob[]>(['ai-jobs', store.slug], () => apiRequest(`/stores/${store.slug}/ai/pages`, { token }), { initialData: [] })
+  const generateMutation = useMutation<string, AiJob>(
+    (text) => apiRequest(`/stores/${store.slug}/ai/pages`, { method: 'POST', token, body: JSON.stringify({ brief: text }) }),
+    {
+      onSuccess: async (job) => {
+        setJobId(job.id)
+        await jobs.refetch()
+      },
+      onError: notify,
+    },
+  )
+  const importMutation = useMutation<AiJob, PageSummary>(
+    async (job) => {
+      const full = await apiRequest<AiJob>(`/stores/${store.slug}/ai/pages/${job.id}`, { token })
+      return apiRequest(base, { method: 'POST', token, body: JSON.stringify({ title: job.brief.slice(0, 60), data: full.result }) })
+    },
+    { onSuccess: (page) => void (location.hash = `#/pages/${page.id}`), onError: notify },
+  )
+  const running = jobs.data.some((j) => j.status === 'PENDING' || j.status === 'RUNNING')
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(() => void jobs.refetch(), 2000)
+    return () => clearInterval(timer)
+  }, [running])
 
   const hasHome = query.data.some((p) => p.slug === 'home')
 
@@ -61,6 +89,47 @@ export function PagesPage({ store, token, notify }: PageProps) {
         <button type="submit" disabled={!title.trim() || createMutation.isPending}>
           Add page
         </button>
+      </form>
+      <form
+        className="panel form-grid"
+        onSubmit={(e) => {
+          e.preventDefault()
+          generateMutation.mutate(brief).then(() => setBrief(''), () => undefined)
+        }}
+      >
+        <h3>Generate a page with AI</h3>
+        <label>
+          Describe your store and the page you want
+          <textarea
+            value={brief}
+            onChange={(e) => setBrief(e.target.value)}
+            rows={3}
+            placeholder="e.g. Home page for a coffee shop, warm tone, a banner for 10% off, and a grid of our best sellers"
+          />
+        </label>
+        <div className="actions">
+          <button type="submit" disabled={brief.trim().length < 10 || generateMutation.isPending}>
+            Generate
+          </button>
+        </div>
+        {jobs.data.length ? (
+          <ul className="muted">
+            {jobs.data.slice(0, 5).map((j) => (
+              <li key={j.id}>
+                {j.brief.slice(0, 70)} —{' '}
+                {j.status === 'SUCCEEDED' ? (
+                  <button type="button" disabled={importMutation.isPending} onClick={() => importMutation.mutate(j).catch(() => undefined)}>
+                    Create page from result
+                  </button>
+                ) : j.status === 'FAILED' ? (
+                  <span className="badge critical">Failed: {j.error}</span>
+                ) : (
+                  <span className="badge">{j.id === jobId || running ? 'Generating…' : j.status}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </form>
       <div className="panel flush">
         {query.error ? <div className="notice">{query.error}</div> : null}

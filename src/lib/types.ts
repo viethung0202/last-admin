@@ -179,3 +179,13 @@ export type TemplateSummary = {
 export type TemplateDetail = TemplateSummary & { data: unknown }
 
 export type VnpaySettings = { tmnCode: string; payUrl: string; hashSecretSet: boolean; envFallback: boolean }
+
+export type AiJob = {
+  id: string
+  brief: string
+  status: 'PENDING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED'
+  error: string | null
+  createdAt: string
+  finishedAt: string | null
+  result?: unknown
+}

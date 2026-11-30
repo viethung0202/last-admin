@@ -288,6 +288,10 @@ nav {
   gap: 8px;
 }
 
+.inline-form select {
+  width: auto;
+}
+
 .inline-form > :first-child {
   flex: 1;
   min-width: 0;
