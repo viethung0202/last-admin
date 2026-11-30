@@ -40,7 +40,9 @@ export function PagesPage({ store, token, notify }: PageProps) {
   const importMutation = useMutation<AiJob, PageSummary>(
     async (job) => {
       const full = await apiRequest<AiJob>(`/stores/${store.slug}/ai/pages/${job.id}`, { token })
-      return apiRequest(base, { method: 'POST', token, body: JSON.stringify({ title: job.brief.slice(0, 60), data: full.result }) })
+      // No home page yet: the result becomes the home page (what the storefront shows at /).
+      const page = hasHome ? { title: `AI: ${job.brief.slice(0, 40)}` } : { title: 'Home', slug: 'home' }
+      return apiRequest(base, { method: 'POST', token, body: JSON.stringify({ ...page, data: full.result }) })
     },
     { onSuccess: (page) => void (location.hash = `#/pages/${page.id}`), onError: notify },
   )
@@ -119,7 +121,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
                 {j.brief.slice(0, 70)} —{' '}
                 {j.status === 'SUCCEEDED' ? (
                   <button type="button" disabled={importMutation.isPending} onClick={() => importMutation.mutate(j).catch(() => undefined)}>
-                    Create page from result
+                    {hasHome ? 'Create page from result' : 'Use as home page'}
                   </button>
                 ) : j.status === 'FAILED' ? (
                   <span className="badge critical">Failed: {j.error}</span>
