@@ -17,6 +17,7 @@ export type Store = {
   slug: string
   name: string
   currency: string
+  shippingFee: string
   domains: Domain[]
   role: Role
   status?: 'ACTIVE' | 'SUSPENDED'
@@ -50,6 +51,7 @@ export type Product = {
   name: string
   description: string | null
   vendor: string | null
+  weight: number
   tags: string[]
   seoTitle: string | null
   seoDescription: string | null
@@ -77,6 +79,13 @@ export type Order = {
   discountCode: string | null
   discountAmount: string
   note: string | null
+  shippingPhone: string | null
+  shippingAddress: string | null
+  shippingFee: string
+  shippingWard: string | null
+  carrier: string | null
+  trackingCode: string | null
+  shippingStatus: string | null
   total: string
   createdAt: string
   items: Array<{

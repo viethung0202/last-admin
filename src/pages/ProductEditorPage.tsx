@@ -17,6 +17,7 @@ type Form = {
   name: string
   description: string
   vendor: string
+  weight: string
   tags: string
   seoTitle: string
   seoDescription: string
@@ -33,6 +34,7 @@ const emptyForm: Form = {
   name: '',
   description: '',
   vendor: '',
+  weight: '500',
   tags: '',
   seoTitle: '',
   seoDescription: '',
@@ -49,6 +51,7 @@ function toForm(p: Product): Form {
     name: p.name,
     description: p.description ?? '',
     vendor: p.vendor ?? '',
+    weight: String(p.weight),
     tags: p.tags.join(', '),
     seoTitle: p.seoTitle ?? '',
     seoDescription: p.seoDescription ?? '',
@@ -73,6 +76,7 @@ function toBody(f: Form) {
     name: f.name,
     description: f.description,
     vendor: f.vendor,
+    weight: Number(f.weight),
     tags: f.tags.split(',').map((t) => t.trim()).filter(Boolean),
     seoTitle: f.seoTitle,
     seoDescription: f.seoDescription,
@@ -492,6 +496,10 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
             <label>
               Vendor
               <input value={form.vendor} onChange={(e) => set('vendor', e.target.value)} />
+            </label>
+            <label>
+              Weight (g)
+              <input type="number" min="1" max="50000" step="1" required value={form.weight} onChange={(e) => set('weight', e.target.value)} />
             </label>
             <label>
               Tags

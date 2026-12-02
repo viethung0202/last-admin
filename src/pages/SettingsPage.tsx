@@ -16,6 +16,7 @@ export function SettingsPage({ store, token, notify, onStoreUpdated }: Props) {
       <DomainSettings {...{ store, token, notify, isOwner, onStoreUpdated }} />
       <StaffSettings {...{ store, token, notify, isOwner }} />
       <PaymentSettings {...{ store, token, notify, isOwner }} />
+      <ShippingSettings {...{ store, token, notify, isOwner }} />
     </section>
   )
 }
@@ -29,7 +30,7 @@ function GeneralSettings({
   onStoreUpdated,
   isOwner,
 }: SectionProps & { onStoreUpdated: (store: Store) => void }) {
-  const [form, setForm] = useState({ name: store.name, currency: store.currency })
+  const [form, setForm] = useState({ name: store.name, currency: store.currency, shippingFee: store.shippingFee ?? '0' })
   const saveMutation = useMutation<typeof form, Omit<Store, 'role'>>(
     (input) =>
       apiRequest(`/stores/${store.slug}`, { method: 'PATCH', token, body: JSON.stringify(input) }),
@@ -72,12 +73,23 @@ function GeneralSettings({
             ))}
           </select>
         </label>
+        <label>
+          Shipping fee per order
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={form.shippingFee}
+            disabled={!isOwner}
+            onChange={(e) => setForm({ ...form, shippingFee: e.target.value })}
+          />
+        </label>
         <button type="submit" disabled={!isOwner || saveMutation.isPending}>
           Save
         </button>
       </div>
       <small className="muted">
-        Slug <strong>{store.slug}</strong> is fixed: it is the default storefront subdomain.
+        Shipping fee 0 means free shipping. Slug <strong>{store.slug}</strong> is fixed: it is the default storefront subdomain.
         Changing currency does not convert existing prices.
       </small>
     </form>
@@ -329,6 +341,88 @@ function PaymentSettings({ store, token, notify, isOwner }: SectionProps) {
           <small className="muted">VNPAY needs a VND store and platform VNPAY config.</small>
         ) : null}
       </div>
+    </section>
+  )
+}
+
+type GhnStatus = { connected: boolean; shopId: number | null; shopName?: string }
+
+// The store's own GHN account: when connected, checkout asks province + ward and GHN quotes the fee.
+function ShippingSettings({ store, token, notify, isOwner }: SectionProps) {
+  const base = `/stores/${store.slug}/shipping/ghn`
+  const [form, setForm] = useState({ token: '', shopId: '' })
+  const statusQuery = useQuery<GhnStatus>(['ghn', store.slug], () => apiRequest(base, { token }), {
+    initialData: { connected: false, shopId: null },
+  })
+  const saveMutation = useMutation<'connect' | 'disconnect', GhnStatus>(
+    (action) =>
+      action === 'connect'
+        ? apiRequest(base, { method: 'PUT', token, body: JSON.stringify({ token: form.token, shopId: Number(form.shopId) }) })
+        : apiRequest(base, { method: 'DELETE', token }),
+    {
+      onSuccess: (data) => {
+        statusQuery.setData(data)
+        setForm({ token: '', shopId: '' })
+        notify(data.connected ? `GHN connected${data.shopName ? `: ${data.shopName}` : ''}` : 'GHN disconnected')
+      },
+      onError: notify,
+    },
+  )
+  const ghn = statusQuery.data
+
+  return (
+    <section className="panel settings-panel">
+      <p className="eyebrow">Shipping</p>
+      <h2>Giao Hàng Nhanh (GHN)</h2>
+      {ghn.connected ? (
+        <div className="inline-form">
+          <span>
+            Connected to GHN shop <strong>{ghn.shopId}</strong>. Checkout quotes the fee by the customer's address.
+          </span>
+          <button
+            type="button"
+            className="secondary"
+            disabled={!isOwner || saveMutation.isPending}
+            onClick={() => saveMutation.mutate('disconnect').catch(() => undefined)}
+          >
+            Disconnect
+          </button>
+        </div>
+      ) : (
+        <form
+          className="inline-form"
+          onSubmit={(e) => {
+            e.preventDefault()
+            saveMutation.mutate('connect').catch(() => undefined)
+          }}
+        >
+          <input
+            type="password"
+            placeholder="GHN API token"
+            autoComplete="off"
+            required
+            disabled={!isOwner}
+            value={form.token}
+            onChange={(e) => setForm({ ...form, token: e.target.value })}
+          />
+          <input
+            placeholder="ShopId"
+            inputMode="numeric"
+            required
+            disabled={!isOwner}
+            value={form.shopId}
+            onChange={(e) => setForm({ ...form, shopId: e.target.value })}
+          />
+          <button type="submit" disabled={!isOwner || saveMutation.isPending}>
+            {saveMutation.isPending ? 'Checking...' : 'Connect'}
+          </button>
+        </form>
+      )}
+      <small className="muted">
+        Not connected: every order pays the flat shipping fee from Store details. Token and ShopId are in your GHN
+        account (test environment: 5sao.ghn.dev, Account → Security → Token API). The token is checked with GHN and
+        never shown again.
+      </small>
     </section>
   )
 }

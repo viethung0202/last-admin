@@ -292,9 +292,14 @@ nav {
   width: auto;
 }
 
-.inline-form > :first-child {
+.inline-form > :first-child,
+.inline-form > input {
   flex: 1;
   min-width: 0;
+}
+
+.inline-form > select:first-child {
+  flex: none;
 }
 
 label {

@@ -30,6 +30,29 @@ export function OrdersPage({ store, token, notify }: PageProps) {
     },
   )
 
+  const shipMutation = useMutation<{ orderId: string; carrier: string; trackingCode: string }, Order>(
+    ({ orderId, ...body }) => apiRequest(`${base}/${orderId}/shipment`, { method: 'PATCH', token, body: JSON.stringify(body) }),
+    {
+      onSuccess: async () => {
+        notify('Shipment saved. The order is SHIPPED.')
+        await ordersQuery.refetch()
+      },
+      onError: notify,
+    },
+  )
+
+  // GHN: book the parcel with the store's GHN account, or read its status back from GHN
+  const ghnMutation = useMutation<{ orderId: string; action: 'create' | 'sync' }, Order>(
+    ({ orderId, action }) => apiRequest(`${base}/${orderId}/ghn${action === 'sync' ? '/sync' : ''}`, { method: 'POST', token }),
+    {
+      onSuccess: async (order, { action }) => {
+        notify(action === 'create' ? `GHN shipment ${order.trackingCode} created` : `GHN status: ${order.shippingStatus}`)
+        await ordersQuery.refetch()
+      },
+      onError: notify,
+    },
+  )
+
   // paid online: the money goes back through VNPAY, which also cancels the order
   const refundMutation = useMutation<string, Order>(
     (orderId) => apiRequest(`${base}/${orderId}/refund`, { method: 'POST', token }),
@@ -142,6 +165,12 @@ export function OrdersPage({ store, token, notify }: PageProps) {
                     </span>
                   </li>
                 ))}
+                {Number(order.shippingFee) > 0 ? (
+                  <li>
+                    <span>Shipping</span>
+                    <span>{formatMoney(order.shippingFee, store.currency)}</span>
+                  </li>
+                ) : null}
                 {Number(order.discountAmount) > 0 ? (
                   <li>
                     <span>Discount {order.discountCode}</span>
@@ -149,6 +178,49 @@ export function OrdersPage({ store, token, notify }: PageProps) {
                   </li>
                 ) : null}
                 {order.note ? <li><span>Note: {order.note}</span></li> : null}
+                {order.shippingAddress ? (
+                  <li>
+                    <span>Ship to: {order.guestName} · {order.shippingPhone} · {order.shippingAddress}</span>
+                  </li>
+                ) : null}
+                {order.carrier === 'GHN' && order.trackingCode ? (
+                  <li>
+                    <span>
+                      GHN <strong>{order.trackingCode}</strong> · {order.shippingStatus ?? 'unknown'}
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={ghnMutation.isPending}
+                      onClick={() => ghnMutation.mutate({ orderId: order.id, action: 'sync' }).catch(() => undefined)}
+                    >
+                      Sync status
+                    </button>
+                  </li>
+                ) : order.shippingWard && (order.status === 'PAID' || (order.status === 'PENDING' && order.payments.some((p) => p.method === 'COD'))) ? (
+                  <li>
+                    <span>Book this parcel with GHN (pickup at your GHN shop address)</span>
+                    <button
+                      type="button"
+                      disabled={ghnMutation.isPending}
+                      onClick={() => ghnMutation.mutate({ orderId: order.id, action: 'create' }).catch(() => undefined)}
+                    >
+                      {ghnMutation.isPending ? 'Booking...' : 'Create GHN shipment'}
+                    </button>
+                  </li>
+                ) : null}
+                {order.carrier !== 'GHN' && (order.status === 'PAID' || order.status === 'SHIPPED' || (order.status === 'PENDING' && order.payments.some((p) => p.method === 'COD'))) ? (
+                  <li>
+                    <ShipmentForm
+                      key={order.trackingCode ?? ''}
+                      order={order}
+                      busy={shipMutation.isPending}
+                      onSave={(carrier, trackingCode) =>
+                        shipMutation.mutate({ orderId: order.id, carrier, trackingCode }).catch(() => undefined)
+                      }
+                    />
+                  </li>
+                ) : null}
               </ul>
             ) : null}
           </article>
@@ -158,5 +230,32 @@ export function OrdersPage({ store, token, notify }: PageProps) {
         ) : null}
       </div>
     </section>
+  )
+}
+
+const CARRIERS = ['GHN', 'GHTK', 'Viettel Post', 'VNPost', 'J&T Express', 'Other']
+
+// Manual shipment: the merchant books the parcel with a carrier and types the tracking code here.
+function ShipmentForm({ order, busy, onSave }: { order: Order; busy: boolean; onSave: (carrier: string, trackingCode: string) => void }) {
+  const [carrier, setCarrier] = useState(order.carrier ?? CARRIERS[0])
+  const [trackingCode, setTrackingCode] = useState(order.trackingCode ?? '')
+  return (
+    <form
+      className="inline-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSave(carrier, trackingCode)
+      }}
+    >
+      <select value={carrier} onChange={(e) => setCarrier(e.target.value)} aria-label="Carrier">
+        {CARRIERS.map((c) => (
+          <option key={c}>{c}</option>
+        ))}
+      </select>
+      <input required placeholder="Tracking code" value={trackingCode} onChange={(e) => setTrackingCode(e.target.value)} />
+      <button type="submit" disabled={busy}>
+        {order.trackingCode ? 'Update shipment' : 'Mark shipped'}
+      </button>
+    </form>
   )
 }
