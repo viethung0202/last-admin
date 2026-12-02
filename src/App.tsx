@@ -52,6 +52,12 @@ function App() {
   const [route, setRoute] = useState(routeFromHash)
   const { tab, param, id } = route
   const [message, setMessage] = useState('')
+  // notices fade on their own, or they linger on unrelated pages
+  useEffect(() => {
+    if (!message) return
+    const timer = setTimeout(() => setMessage(''), 6000)
+    return () => clearTimeout(timer)
+  }, [message])
 
   useEffect(() => {
     const onHash = () => setRoute(routeFromHash())
