@@ -1,5 +1,7 @@
+import { locale } from './i18n'
+
 export function formatMoney(amount: number | string, currency = 'VND') {
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
     // VND defaults to 0 decimals; keep stored cents visible instead of rounding them away
@@ -10,7 +12,7 @@ export function formatMoney(amount: number | string, currency = 'VND') {
 }
 
 export function formatDate(value: string) {
-  return new Date(value).toLocaleString()
+  return new Date(value).toLocaleString(locale)
 }
 
 export function readStorage<T>(key: string): T | null {

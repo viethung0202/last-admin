@@ -3,6 +3,7 @@ import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
 import type { AiJob, PageProps, PageSummary, TemplateSummary } from '../lib/types'
 import { starterHome } from '../builder/sections'
+import { t } from '../lib/i18n'
 
 export function PagesPage({ store, token, notify }: PageProps) {
   const base = `/stores/${store.slug}/pages`
@@ -17,7 +18,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
   )
   const deleteMutation = useMutation<string, unknown>((id) => apiRequest(`${base}/${id}`, { method: 'DELETE', token }), {
     onSuccess: async () => {
-      notify('Page deleted')
+      notify(t('Page deleted'))
       await query.refetch()
     },
     onError: notify,
@@ -37,14 +38,25 @@ export function PagesPage({ store, token, notify }: PageProps) {
       onError: notify,
     },
   )
-  const importMutation = useMutation<AiJob, PageSummary>(
+  // Shoppers land on the home page (slug "home"), so an AI result always becomes the home page:
+  // it goes into the draft (the live version and its history stay); publish in the editor to go live.
+  const importMutation = useMutation<AiJob, { id: string }>(
     async (job) => {
       const full = await apiRequest<AiJob>(`/stores/${store.slug}/ai/pages/${job.id}`, { token })
-      // No home page yet: the result becomes the home page (what the storefront shows at /).
-      const page = hasHome ? { title: `AI: ${job.brief.slice(0, 40)}` } : { title: 'Home', slug: 'home' }
-      return apiRequest(base, { method: 'POST', token, body: JSON.stringify({ ...page, data: full.result }) })
+      const home = query.data.find((p) => p.slug === 'home')
+      if (home) {
+        await apiRequest(`${base}/${home.id}/draft`, { method: 'PUT', token, body: JSON.stringify({ data: full.result }) })
+        return home
+      }
+      return apiRequest(base, { method: 'POST', token, body: JSON.stringify({ title: 'Home', slug: 'home', data: full.result }) })
     },
-    { onSuccess: (page) => void (location.hash = `#/pages/${page.id}`), onError: notify },
+    {
+      onSuccess: (page) => {
+        notify(t('Draft ready: review it, then Publish to make it live'))
+        location.hash = `#/pages/${page.id}`
+      },
+      onError: notify,
+    },
   )
   const running = jobs.data.some((j) => j.status === 'PENDING' || j.status === 'RUNNING')
   useEffect(() => {
@@ -58,14 +70,14 @@ export function PagesPage({ store, token, notify }: PageProps) {
   return (
     <section className="page">
       <div className="page-header">
-        <h2>Pages</h2>
+        <h2>{t('Pages')}</h2>
         {!hasHome && !query.isLoading ? (
           <button
             type="button"
             disabled={createMutation.isPending}
             onClick={() => createMutation.mutate({ title: 'Home', slug: 'home', data: starterHome() }).catch(() => undefined)}
           >
-            Customize home page
+            {t('Customize home page')}
           </button>
         ) : null}
       </div>
@@ -76,20 +88,20 @@ export function PagesPage({ store, token, notify }: PageProps) {
           createMutation.mutate({ title, templateId: templateId || undefined }).catch(() => undefined)
         }}
       >
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New page title, e.g. About us" aria-label="New page title" />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('New page title, e.g. About us')} aria-label={t('New page title')} />
         {templates.data.length ? (
-          <select value={templateId} onChange={(e) => setTemplateId(e.target.value)} aria-label="Start from template">
-            <option value="">Blank page</option>
-            {templates.data.map((t) => (
-              <option key={t.id} value={t.id}>
-                Template: {t.name}
-                {t.category ? ` (${t.category})` : ''}
+          <select value={templateId} onChange={(e) => setTemplateId(e.target.value)} aria-label={t('Start from template')}>
+            <option value="">{t('Blank page')}</option>
+            {templates.data.map((tpl) => (
+              <option key={tpl.id} value={tpl.id}>
+                {t('Template: {name}', { name: tpl.name })}
+                {tpl.category ? ` (${tpl.category})` : ''}
               </option>
             ))}
           </select>
         ) : null}
         <button type="submit" disabled={!title.trim() || createMutation.isPending}>
-          Add page
+          {t('Add page')}
         </button>
       </form>
       <form
@@ -99,19 +111,19 @@ export function PagesPage({ store, token, notify }: PageProps) {
           generateMutation.mutate(brief).then(() => setBrief(''), () => undefined)
         }}
       >
-        <h3>Generate a page with AI</h3>
+        <h3>{t('Generate your home page with AI')}</h3>
         <label>
-          Describe your store and the page you want
+          {t('Describe your store and the look you want')}
           <textarea
             value={brief}
             onChange={(e) => setBrief(e.target.value)}
             rows={3}
-            placeholder="e.g. Home page for a coffee shop, warm tone, a banner for 10% off, and a grid of our best sellers"
+            placeholder={t('e.g. Home page for a coffee shop, warm tone, a banner for 10% off, and a grid of our best sellers')}
           />
         </label>
         <div className="actions">
           <button type="submit" disabled={brief.trim().length < 10 || generateMutation.isPending}>
-            Generate
+            {t('Generate')}
           </button>
         </div>
         {jobs.data.length ? (
@@ -120,13 +132,20 @@ export function PagesPage({ store, token, notify }: PageProps) {
               <li key={j.id}>
                 {j.brief.slice(0, 70)} —{' '}
                 {j.status === 'SUCCEEDED' ? (
-                  <button type="button" disabled={importMutation.isPending} onClick={() => importMutation.mutate(j).catch(() => undefined)}>
-                    {hasHome ? 'Create page from result' : 'Use as home page'}
+                  <button
+                    type="button"
+                    disabled={importMutation.isPending}
+                    onClick={() =>
+                      (!hasHome || confirm(t('Put this result into the home page draft? The live page stays until you publish.'))) &&
+                      importMutation.mutate(j).catch(() => undefined)
+                    }
+                  >
+                    {t('Use as home page')}
                   </button>
                 ) : j.status === 'FAILED' ? (
-                  <span className="badge critical">Failed: {j.error}</span>
+                  <span className="badge critical">{t('Failed: {error}', { error: j.error ?? '' })}</span>
                 ) : (
-                  <span className="badge">{j.id === jobId || running ? 'Generating…' : j.status}</span>
+                  <span className="badge">{j.id === jobId || running ? t('Generating…') : t(`${j.status}|job`)}</span>
                 )}
               </li>
             ))}
@@ -138,10 +157,10 @@ export function PagesPage({ store, token, notify }: PageProps) {
         <table className="data-table">
           <thead>
             <tr>
-              <th>Title</th>
-              <th>URL</th>
-              <th>Status</th>
-              <th>Updated</th>
+              <th>{t('Title')}</th>
+              <th>{t('URL')}</th>
+              <th>{t('Status')}</th>
+              <th>{t('Updated')}</th>
               <th />
             </tr>
           </thead>
@@ -156,30 +175,31 @@ export function PagesPage({ store, token, notify }: PageProps) {
                 <td className="muted">{p.slug === 'home' ? '/' : `#/pages/${p.slug}`}</td>
                 <td>
                   {p.publishedVersion ? (
-                    <span className="badge success">Published v{p.publishedVersion.version}</span>
+                    <span className="badge success">{t('Published v{version}', { version: p.publishedVersion.version })}</span>
                   ) : (
-                    <span className="badge">Draft</span>
+                    <span className="badge">{t('Draft')}</span>
                   )}
                 </td>
                 <td className="muted">{formatDate(p.updatedAt)}</td>
                 <td className="row-actions">
                   <a className="btn" href={`#/pages/${p.id}`}>
-                    Edit
+                    {t('Edit')}
                   </a>
                   <button
                     type="button"
                     className="danger"
-                    onClick={() => confirm(`Delete "${p.title}"?`) && deleteMutation.mutate(p.id).catch(() => undefined)}
+                    onClick={() => confirm(t('Delete "{title}"?', { title: p.title })) && deleteMutation.mutate(p.id).catch(() => undefined)}
                   >
-                    Delete
+                    {t('Delete')}
                   </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {query.data.length === 0 && query.isLoading ? <div className="empty">{t('Loading...')}</div> : null}
         {query.data.length === 0 && !query.isLoading ? (
-          <div className="empty">No pages yet. Customize your home page or add a page like "About us".</div>
+          <div className="empty">{t('No pages yet. Customize your home page or add a page like "About us".')}</div>
         ) : null}
       </div>
     </section>

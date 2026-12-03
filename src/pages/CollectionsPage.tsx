@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
+import { t } from '../lib/i18n'
 import type { Collection, PageProps } from '../lib/types'
 
 export function CollectionsPage({ store, token, notify }: PageProps) {
@@ -23,7 +24,11 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
       }),
     {
       onSuccess: async (collection, input) => {
-        notify(input.id ? `Renamed to ${collection.name}` : `Collection ${collection.name} created`)
+        notify(
+          input.id
+            ? t('Renamed to {name}', { name: collection.name })
+            : t('Collection {name} created', { name: collection.name }),
+        )
         setName('')
         setEditing(null)
         await collectionsQuery.refetch()
@@ -36,7 +41,7 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
     (id) => apiRequest(`${base}/${id}`, { method: 'DELETE', token }),
     {
       onSuccess: async () => {
-        notify('Collection deleted')
+        notify(t('Collection deleted'))
         await collectionsQuery.refetch()
       },
       onError: notify,
@@ -52,14 +57,14 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
     <section className="panel">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">Collections</p>
-          <h2>{collectionsQuery.data.length} collections</h2>
+          <p className="eyebrow">{t('Collections')}</p>
+          <h2>{collectionsQuery.isLoading && collectionsQuery.data.length === 0 ? t('Collections') : t('{count} collections', { count: collectionsQuery.data.length })}</h2>
         </div>
       </div>
       <form onSubmit={create} className="inline-form">
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New collection name" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('New collection name')} />
         <button type="submit" disabled={saveMutation.isPending || !name.trim()}>
-          Add
+          {t('Add')}
         </button>
       </form>
       <div className="table">
@@ -76,7 +81,7 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
               )}
               <small>/{collection.slug}</small>
             </div>
-            <span>{collection._count?.products ?? 0} products</span>
+            <span>{t('{count} products', { count: collection._count?.products ?? 0 })}</span>
             <div className="row-actions">
               {editing?.id === collection.id ? (
                 <>
@@ -85,10 +90,10 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
                     disabled={saveMutation.isPending}
                     onClick={() => saveMutation.mutate(editing).catch(() => undefined)}
                   >
-                    Save
+                    {t('Save')}
                   </button>
                   <button type="button" className="secondary" onClick={() => setEditing(null)}>
-                    Cancel
+                    {t('Cancel')}
                   </button>
                 </>
               ) : (
@@ -97,26 +102,27 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
                     type="button"
                     onClick={() => setEditing({ id: collection.id, name: collection.name })}
                   >
-                    Rename
+                    {t('Rename')}
                   </button>
                   <button
                     type="button"
                     className="danger"
                     onClick={() => {
-                      if (confirm(`Delete ${collection.name}? Products are kept.`)) {
+                      if (confirm(t('Delete {name}? Products are kept.', { name: collection.name }))) {
                         deleteMutation.mutate(collection.id).catch(() => undefined)
                       }
                     }}
                   >
-                    Delete
+                    {t('Delete')}
                   </button>
                 </>
               )}
             </div>
           </article>
         ))}
-        {collectionsQuery.data.length === 0 ? (
-          <div className="empty">No collections yet. Group products for the storefront here.</div>
+        {collectionsQuery.data.length === 0 && collectionsQuery.isLoading ? <div className="empty">{t('Loading...')}</div> : null}
+        {collectionsQuery.data.length === 0 && !collectionsQuery.isLoading ? (
+          <div className="empty">{t('No collections yet. Group products for the storefront here.')}</div>
         ) : null}
       </div>
     </section>

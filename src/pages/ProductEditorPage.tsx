@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatMoney } from '../lib/format'
-import type { Collection, PageProps, Product, ProductCategory, ProductStatus } from '../lib/types'
+import { t } from '../lib/i18n'
+import type { Collection, MetafieldDefinition, PageProps, Product, ProductCategory, ProductStatus } from '../lib/types'
 
 type Row = {
   id?: string
@@ -27,6 +28,7 @@ type Form = {
   images: Array<{ url: string; alt: string }>
   options: Option[]
   variants: Row[]
+  metafields: Record<string, string | number | boolean>
 }
 
 const blankRow = (): Row => ({ sku: '', price: '', compareAtPrice: '', stock: '0', optionValues: {} })
@@ -44,6 +46,7 @@ const emptyForm: Form = {
   images: [],
   options: [],
   variants: [blankRow()],
+  metafields: {},
 }
 
 function toForm(p: Product): Form {
@@ -68,16 +71,18 @@ function toForm(p: Product): Form {
       stock: String(v.stock),
       optionValues: v.optionValues,
     })),
+    metafields: p.metafields ?? {},
   }
 }
 
-function toBody(f: Form) {
+// only keys that still have a definition: the API rejects unknown keys
+function toBody(f: Form, fields: MetafieldDefinition[]) {
   return {
     name: f.name,
     description: f.description,
     vendor: f.vendor,
     weight: Number(f.weight),
-    tags: f.tags.split(',').map((t) => t.trim()).filter(Boolean),
+    tags: f.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
     seoTitle: f.seoTitle,
     seoDescription: f.seoDescription,
     status: f.status,
@@ -93,6 +98,7 @@ function toBody(f: Form) {
       stock: Number(v.stock),
       optionValues: v.optionValues,
     })),
+    metafields: Object.fromEntries(fields.map((d) => [d.key, f.metafields[d.key] ?? null])),
   }
 }
 
@@ -137,6 +143,10 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
     { initialData: [] },
   )
 
+  const fieldsQuery = useQuery<MetafieldDefinition[]>(['metafields', store.slug], () => apiRequest(`${base}/metafields`), {
+    initialData: [],
+  })
+
   useEffect(() => {
     if (productQuery.data) setForm(toForm(productQuery.data))
   }, [productQuery.data])
@@ -146,11 +156,11 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
       apiRequest(isNew ? `${base}/products` : `${base}/products/${param}`, {
         method: isNew ? 'POST' : 'PATCH',
         token,
-        body: JSON.stringify(toBody(input)),
+        body: JSON.stringify(toBody(input, fieldsQuery.data)),
       }),
     {
       onSuccess: (product) => {
-        notify('Product saved')
+        notify(t('Product saved'))
         if (isNew) location.hash = `#/products/${product.id}`
         else productQuery.setData(product)
       },
@@ -161,7 +171,7 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
     () => apiRequest(`${base}/products/${param}`, { method: 'DELETE', token }),
     {
       onSuccess: () => {
-        notify('Product deleted')
+        notify(t('Product deleted'))
         location.hash = '#/products'
       },
       onError: notify,
@@ -206,8 +216,8 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
 
   const single = form.options.length === 0
   const busy = saveMutation.isPending || deleteMutation.isPending
-  const title = form.name || (isNew ? 'Add product' : 'Product')
-  const preview = (form.seoTitle || form.name || 'Page title').slice(0, 70)
+  const title = form.name || (isNew ? t('Add product') : t('Product'))
+  const preview = (form.seoTitle || form.name || t('Page title')).slice(0, 70)
 
   if (!isNew && productQuery.error) {
     return <div className="notice">{productQuery.error}</div>
@@ -217,10 +227,10 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
     <section className="page">
       <div className="page-header">
         <div className="breadcrumb">
-          <a href="#/products">← Products</a>
+          <a href="#/products">← {t('Products')}</a>
           <h2>{title}</h2>
           <span className={form.status === 'ACTIVE' ? 'badge success' : 'badge'}>
-            {form.status === 'ACTIVE' ? 'Active' : 'Draft'}
+            {form.status === 'ACTIVE' ? t('Active') : t('Draft')}
           </span>
         </div>
         <div className="actions">
@@ -229,13 +239,13 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
               type="button"
               className="danger"
               disabled={busy}
-              onClick={() => confirm('Delete this product?') && deleteMutation.mutate().catch(() => undefined)}
+              onClick={() => confirm(t('Delete this product?')) && deleteMutation.mutate().catch(() => undefined)}
             >
-              Delete
+              {t('Delete')}
             </button>
           ) : null}
           <button type="button" disabled={busy} onClick={() => saveMutation.mutate(form).catch(() => undefined)}>
-            {saveMutation.isPending ? 'Saving...' : 'Save'}
+            {saveMutation.isPending ? t('Saving...') : t('Save')}
           </button>
         </div>
       </div>
@@ -244,17 +254,17 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
         <div className="editor-main">
           <div className="panel form-grid">
             <label>
-              Title
-              <input value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Short sleeve t-shirt" />
+              {t('Title')}
+              <input value={form.name} onChange={(e) => set('name', e.target.value)} placeholder={t('Short sleeve t-shirt')} />
             </label>
             <label>
-              Description
+              {t('Description')}
               <textarea value={form.description} onChange={(e) => set('description', e.target.value)} />
             </label>
           </div>
 
           <div className="panel form-grid">
-            <h3 className="card-title">Media</h3>
+            <h3 className="card-title">{t('Media')}</h3>
             {form.images.length > 0 ? (
               <div className="media-list">
                 {form.images.map((image, index) => (
@@ -263,15 +273,15 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
                     <div className="form-grid">
                       <input
                         value={image.url}
-                        aria-label="Image URL"
+                        aria-label={t('Image URL')}
                         onChange={(e) =>
                           set('images', form.images.map((x, i) => (i === index ? { ...x, url: e.target.value } : x)))
                         }
                       />
                       <input
                         value={image.alt}
-                        placeholder="Alt text"
-                        aria-label="Alt text"
+                        placeholder={t('Alt text')}
+                        aria-label={t('Alt text')}
                         onChange={(e) =>
                           set('images', form.images.map((x, i) => (i === index ? { ...x, alt: e.target.value } : x)))
                         }
@@ -294,7 +304,7 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
                         className="danger"
                         onClick={() => set('images', form.images.filter((_, i) => i !== index))}
                       >
-                        Remove
+                        {t('Remove')}
                       </button>
                     </div>
                   </div>
@@ -305,8 +315,8 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
               <input
                 value={imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}
-                placeholder="https://… image URL"
-                aria-label="New image URL"
+                placeholder={t('https://… image URL')}
+                aria-label={t('New image URL')}
               />
               <button
                 type="button"
@@ -317,22 +327,22 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
                   setImageUrl('')
                 }}
               >
-                Add image
+                {t('Add image')}
               </button>
             </div>
-            <span className="muted">The first image is the cover.</span>
+            <span className="muted">{t('The first image is the cover.')}</span>
           </div>
 
           {single ? (
             <div className="panel form-grid">
-              <h3 className="card-title">Pricing &amp; inventory</h3>
+              <h3 className="card-title">{t('Pricing & inventory')}</h3>
               <div className="two-col">
                 <label>
-                  Price ({store.currency})
+                  {t('Price ({currency})', { currency: store.currency })}
                   <input inputMode="decimal" value={form.variants[0].price} onChange={(e) => setRow(0, { price: e.target.value })} />
                 </label>
                 <label>
-                  Compare-at price
+                  {t('Compare-at price')}
                   <input
                     inputMode="decimal"
                     value={form.variants[0].compareAtPrice}
@@ -344,7 +354,7 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
                   <input value={form.variants[0].sku} onChange={(e) => setRow(0, { sku: e.target.value })} />
                 </label>
                 <label>
-                  Quantity
+                  {t('Quantity')}
                   <input inputMode="numeric" value={form.variants[0].stock} onChange={(e) => setRow(0, { stock: e.target.value })} />
                 </label>
               </div>
@@ -352,18 +362,18 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
           ) : null}
 
           <div className="panel form-grid">
-            <h3 className="card-title">Variants</h3>
+            <h3 className="card-title">{t('Variants')}</h3>
             {form.options.map((option, index) => (
               <div className="option-card" key={index}>
                 <div className="inline-form">
                   <input
                     value={option.name}
-                    placeholder="Option name (Size, Color…)"
-                    aria-label="Option name"
+                    placeholder={t('Option name (Size, Color…)')}
+                    aria-label={t('Option name')}
                     onChange={(e) => setOptions(form.options.map((o, i) => (i === index ? { ...o, name: e.target.value } : o)))}
                   />
                   <button type="button" className="danger" onClick={() => setOptions(form.options.filter((_, i) => i !== index))}>
-                    Remove
+                    {t('Remove')}
                   </button>
                 </div>
                 <div className="chips">
@@ -372,7 +382,7 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
                       {value}
                       <button
                         type="button"
-                        aria-label={`Remove ${value}`}
+                        aria-label={t('Remove {value}', { value })}
                         onClick={() =>
                           setOptions(
                             form.options.map((o, i) =>
@@ -388,8 +398,8 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
                   <input
                     className="chip-input"
                     value={valueDraft[index] ?? ''}
-                    placeholder="Add value, press Enter"
-                    aria-label="Option value"
+                    placeholder={t('Add value, press Enter')}
+                    aria-label={t('Option value')}
                     onChange={(e) => setValueDraft((d) => Object.assign([...d], { [index]: e.target.value }))}
                     onKeyDown={(e) => onValueKey(e, index)}
                     onBlur={() => addValue(index)}
@@ -406,65 +416,91 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
                   setOptions([...form.options, { name: '', values: [] }])
                 }}
               >
-                + Add option
+                + {t('Add option')}
               </button>
             ) : null}
             {!single ? (
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Variant</th>
-                    <th>Price</th>
-                    <th>Compare-at</th>
-                    <th>Quantity</th>
+                    <th>{t('Variant')}</th>
+                    <th>{t('Price')}</th>
+                    <th>{t('Compare-at')}</th>
+                    <th>{t('Quantity')}</th>
                     <th>SKU</th>
                   </tr>
                 </thead>
                 <tbody>
                   {form.variants.map((row, index) => (
                     <tr key={Object.values(row.optionValues).join('/') || index}>
-                      <td>{Object.values(row.optionValues).join(' / ') || 'Default'}</td>
+                      <td>{Object.values(row.optionValues).join(' / ') || t('Default')}</td>
                       <td>
-                        <input inputMode="decimal" value={row.price} aria-label="Variant price" onChange={(e) => setRow(index, { price: e.target.value })} />
+                        <input inputMode="decimal" value={row.price} aria-label={t('Variant price')} onChange={(e) => setRow(index, { price: e.target.value })} />
                       </td>
                       <td>
                         <input
                           inputMode="decimal"
                           value={row.compareAtPrice}
-                          aria-label="Variant compare-at price"
+                          aria-label={t('Variant compare-at price')}
                           onChange={(e) => setRow(index, { compareAtPrice: e.target.value })}
                         />
                       </td>
                       <td>
-                        <input inputMode="numeric" value={row.stock} aria-label="Variant quantity" onChange={(e) => setRow(index, { stock: e.target.value })} />
+                        <input inputMode="numeric" value={row.stock} aria-label={t('Variant quantity')} onChange={(e) => setRow(index, { stock: e.target.value })} />
                       </td>
                       <td>
-                        <input value={row.sku} aria-label="Variant SKU" onChange={(e) => setRow(index, { sku: e.target.value })} />
+                        <input value={row.sku} aria-label={t('Variant SKU')} onChange={(e) => setRow(index, { sku: e.target.value })} />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             ) : (
-              <span className="muted">Add options like size or color to create variants with their own price and stock.</span>
+              <span className="muted">{t('Add options like size or color to create variants with their own price and stock.')}</span>
             )}
           </div>
 
+          {fieldsQuery.data.length > 0 ? (
+            <div className="panel form-grid">
+              <h3 className="card-title">{t('Metafields')}</h3>
+              {fieldsQuery.data.map((field) => {
+                const value = form.metafields[field.key]
+                const setValue = (v: string | boolean) => set('metafields', { ...form.metafields, [field.key]: v })
+                return field.type === 'BOOLEAN' ? (
+                  <label className="check-row" key={field.id}>
+                    <input type="checkbox" checked={value === true} onChange={(e) => setValue(e.target.checked)} />
+                    <span>{field.name}</span>
+                  </label>
+                ) : (
+                  <label key={field.id}>
+                    {field.name}
+                    <input
+                      type={field.type === 'NUMBER' ? 'number' : field.type === 'DATE' ? 'date' : 'text'}
+                      step="any"
+                      value={value === undefined || value === null ? '' : String(value)}
+                      onChange={(e) => setValue(e.target.value)}
+                    />
+                  </label>
+                )
+              })}
+            </div>
+          ) : null}
+
           <div className="panel form-grid">
-            <h3 className="card-title">Search engine listing</h3>
+            <h3 className="card-title">{t('Search engine listing')}</h3>
             <div className="seo-preview">
               <span className="seo-url">
-                {(store.domains.find((d) => d.isPrimary)?.hostname ?? store.slug)} › products
+                {(store.domains.find((d) => d.isPrimary)?.hostname ?? store.slug)} › {t('products')}
               </span>
               <strong>{preview}</strong>
-              <span>{(form.seoDescription || form.description || 'Description').slice(0, 160)}</span>
+              <span>{(form.seoDescription || form.description || t('Description')).slice(0, 160)}</span>
             </div>
             <label>
-              Page title
+              {t('Page title')}
               <input value={form.seoTitle} onChange={(e) => set('seoTitle', e.target.value)} />
             </label>
             <label>
-              Meta description
+              {t('Meta description')}
               <textarea value={form.seoDescription} onChange={(e) => set('seoDescription', e.target.value)} />
             </label>
           </div>
@@ -473,19 +509,19 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
         <aside className="editor-side">
           <div className="panel form-grid">
             <label>
-              Status
+              {t('Status')}
               <select value={form.status} onChange={(e) => set('status', e.target.value as ProductStatus)}>
-                <option value="ACTIVE">Active</option>
-                <option value="DRAFT">Draft</option>
+                <option value="ACTIVE">{t('Active')}</option>
+                <option value="DRAFT">{t('Draft')}</option>
               </select>
             </label>
           </div>
           <div className="panel form-grid">
-            <h3 className="card-title">Product organization</h3>
+            <h3 className="card-title">{t('Product organization')}</h3>
             <label>
-              Category
+              {t('Category')}
               <select value={form.categorySlug} onChange={(e) => set('categorySlug', e.target.value)}>
-                <option value="">Uncategorized</option>
+                <option value="">{t('Uncategorized')}</option>
                 {categoriesQuery.data.map((c) => (
                   <option key={c.slug} value={c.slug}>
                     {c.name}
@@ -494,20 +530,20 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
               </select>
             </label>
             <label>
-              Vendor
+              {t('Vendor')}
               <input value={form.vendor} onChange={(e) => set('vendor', e.target.value)} />
             </label>
             <label>
-              Weight (g)
+              {t('Weight (g)')}
               <input type="number" min="1" max="50000" step="1" required value={form.weight} onChange={(e) => set('weight', e.target.value)} />
             </label>
             <label>
-              Tags
-              <input value={form.tags} onChange={(e) => set('tags', e.target.value)} placeholder="summer, cotton" />
+              {t('Tags')}
+              <input value={form.tags} onChange={(e) => set('tags', e.target.value)} placeholder={t('summer, cotton')} />
             </label>
           </div>
           <div className="panel form-grid">
-            <h3 className="card-title">Collections</h3>
+            <h3 className="card-title">{t('Collections')}</h3>
             <div className="check-list">
               {collectionsQuery.data.map((c) => (
                 <label className="check-row" key={c.id}>
@@ -521,23 +557,23 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
                   <span>{c.name}</span>
                 </label>
               ))}
-              {collectionsQuery.data.length === 0 ? <span className="muted">No collections yet.</span> : null}
+              {collectionsQuery.data.length === 0 ? <span className="muted">{t('No collections yet.')}</span> : null}
             </div>
             <div className="inline-form">
-              <input value={newCollection} onChange={(e) => setNewCollection(e.target.value)} placeholder="New collection" aria-label="New collection" />
+              <input value={newCollection} onChange={(e) => setNewCollection(e.target.value)} placeholder={t('New collection')} aria-label={t('New collection')} />
               <button
                 type="button"
                 className="secondary"
                 disabled={collectionMutation.isPending || !newCollection.trim()}
                 onClick={() => collectionMutation.mutate(newCollection).catch(() => undefined)}
               >
-                Add
+                {t('Add')}
               </button>
             </div>
           </div>
           {form.variants[0]?.price ? (
             <div className="panel muted">
-              From {formatMoney(Math.min(...form.variants.map((v) => Number(v.price) || 0)), store.currency)}
+              {t('From {price}', { price: formatMoney(Math.min(...form.variants.map((v) => Number(v.price) || 0)), store.currency) })}
             </div>
           ) : null}
         </aside>

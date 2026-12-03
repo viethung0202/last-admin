@@ -1,29 +1,31 @@
 # Hula Admin
 
-Merchant dashboard frontend for Hula.
+Merchant admin for Hula stores (Shopify-admin style). Vite + React 19 + TypeScript, plain CSS, Puck 0.24 for the page builder.
 
-## Stack
-
-- Vite
-- React
-- TypeScript
-- Tailwind CSS v4
-- shadcn/Base UI
-
-## Environment
-
-Copy `.env.example` to `.env` if you need to override the backend URL.
-
-```env
-VITE_API_URL="http://localhost:3000"
-```
-
-## Commands
+## Run
 
 ```bash
 npm install
-npm run dev
+npm run dev        # http://localhost:5199 (VITE_API_URL in .env, default http://localhost:3000)
 npm run build
 ```
 
-The app is still at scaffold stage. Merchant login and product management are the next features to build.
+URLs look like `/store/<store-slug>#/<tab>`, so production hosting needs an SPA fallback for `/store/*`.
+
+## Features
+
+- Home dashboard (sales chart, 7/30/90 days, things to do), orders (fulfil, refund), draft orders, discounts
+- Products with options/variants/images/SEO, collections, product **metafields** (Settings → Custom data)
+- Customers with **B2B** terms (company, tax code, wholesale %); wholesale minimum order in Settings
+- Online Store: page builder (drag sections, palette/font, mobile/tablet/desktop preview, draft/publish/history) and "Generate your home page with AI"
+- Settings: store, domains, staff, payments (COD/VNPAY), shipping (flat/GHN)
+- Platform admin (stores, merchants, templates, VNPAY credentials) for emails in `PLATFORM_ADMIN_EMAILS`
+
+## Languages
+
+The admin UI is English or Vietnamese (Settings → Preferences, or the sign-in screen; saved per browser).
+`src/lib/i18n.ts` exports `t('English text', vars)`; translations live in `src/lib/vi/*.ts` keyed by the English text,
+so a missing entry shows English. Same word with another meaning: `t('Active|discount')`.
+The page editor's own UI uses Puck's `dictionary` prop (`src/lib/vi/puck.ts`).
+
+`src/builder/sections.tsx` and `sections.css` are identical copies in the storefront repo: change both.

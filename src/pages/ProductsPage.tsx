@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { apiRequest, useQuery } from '../lib/api'
 import { formatMoney } from '../lib/format'
+import { t } from '../lib/i18n'
 import type { PageProps, Product, ProductStatus } from '../lib/types'
 
 // Price cell: single price or "min – max" across variants.
@@ -64,9 +65,9 @@ export function ProductsPage({ store, token }: PageProps) {
   return (
     <section className="page">
       <div className="page-header">
-        <h2>Products</h2>
+        <h2>{t('Products')}</h2>
         <a className="btn" href="#/products/new">
-          Add product
+          {t('Add product')}
         </a>
       </div>
       <div className="panel flush">
@@ -74,8 +75,8 @@ export function ProductsPage({ store, token }: PageProps) {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search products"
-            aria-label="Search products"
+            placeholder={t('Search products')}
+            aria-label={t('Search products')}
           />
           <div className="segmented">
             {(['ALL', 'ACTIVE', 'DRAFT'] as const).map((value) => (
@@ -85,7 +86,7 @@ export function ProductsPage({ store, token }: PageProps) {
                 className={statusFilter === value ? 'selected' : ''}
                 onClick={() => setStatusFilter(value)}
               >
-                {value === 'ALL' ? 'All' : value === 'ACTIVE' ? 'Active' : 'Draft'}
+                {value === 'ALL' ? t('All') : value === 'ACTIVE' ? t('Active') : t('Draft')}
               </button>
             ))}
           </div>
@@ -94,9 +95,9 @@ export function ProductsPage({ store, token }: PageProps) {
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            aria-label="Filter by category"
+            aria-label={t('Filter by category')}
           >
-            <option value="">All categories</option>
+            <option value="">{t('All categories')}</option>
             {categories.map((c) => (
               <option key={c.slug} value={c.slug}>
                 {c.name}
@@ -106,9 +107,9 @@ export function ProductsPage({ store, token }: PageProps) {
           <select
             value={collection}
             onChange={(e) => setCollection(e.target.value)}
-            aria-label="Filter by collection"
+            aria-label={t('Filter by collection')}
           >
-            <option value="">All collections</option>
+            <option value="">{t('All collections')}</option>
             {collections.map((c) => (
               <option key={c.slug} value={c.slug}>
                 {c.name}
@@ -118,22 +119,22 @@ export function ProductsPage({ store, token }: PageProps) {
           <select
             value={stockFilter}
             onChange={(e) => setStockFilter(e.target.value as typeof stockFilter)}
-            aria-label="Filter by stock"
+            aria-label={t('Filter by stock')}
           >
-            <option value="">Any stock</option>
-            <option value="in">In stock</option>
-            <option value="out">Out of stock</option>
+            <option value="">{t('Any stock')}</option>
+            <option value="in">{t('In stock')}</option>
+            <option value="out">{t('Out of stock')}</option>
           </select>
           <label className="toolbar-sort">
-            Sort
+            {t('Sort')}
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-              <option value="newest">Newest</option>
-              <option value="oldest">Oldest</option>
-              <option value="name">Name A–Z</option>
-              <option value="price-asc">Price, low to high</option>
-              <option value="price-desc">Price, high to low</option>
-              <option value="stock-asc">Inventory, low to high</option>
-              <option value="stock-desc">Inventory, high to low</option>
+              <option value="newest">{t('Newest')}</option>
+              <option value="oldest">{t('Oldest')}</option>
+              <option value="name">{t('Name A–Z')}</option>
+              <option value="price-asc">{t('Price, low to high')}</option>
+              <option value="price-desc">{t('Price, high to low')}</option>
+              <option value="stock-asc">{t('Inventory, low to high')}</option>
+              <option value="stock-desc">{t('Inventory, high to low')}</option>
             </select>
           </label>
         </div>
@@ -141,12 +142,12 @@ export function ProductsPage({ store, token }: PageProps) {
         <table className="data-table">
           <thead>
             <tr>
-              <th>Product</th>
-              <th>Status</th>
-              <th>Inventory</th>
-              <th>Category</th>
-              <th>Vendor</th>
-              <th>Price</th>
+              <th>{t('Product')}</th>
+              <th>{t('Status')}</th>
+              <th>{t('Inventory')}</th>
+              <th>{t('Category')}</th>
+              <th>{t('Vendor')}</th>
+              <th>{t('Price')}</th>
             </tr>
           </thead>
           <tbody>
@@ -167,12 +168,13 @@ export function ProductsPage({ store, token }: PageProps) {
                   </td>
                   <td>
                     <span className={product.status === 'ACTIVE' ? 'badge success' : 'badge'}>
-                      {product.status === 'ACTIVE' ? 'Active' : 'Draft'}
+                      {product.status === 'ACTIVE' ? t('Active') : t('Draft')}
                     </span>
                   </td>
                   <td className={stock === 0 ? 'text-critical' : ''}>
-                    {stock} in stock
-                    {product.variants.length > 1 ? ` for ${product.variants.length} variants` : ''}
+                    {product.variants.length > 1
+                      ? t('{stock} in stock for {count} variants', { stock, count: product.variants.length })
+                      : t('{stock} in stock', { stock })}
                   </td>
                   <td>{product.category?.name ?? '—'}</td>
                   <td>{product.vendor ?? '—'}</td>
@@ -185,10 +187,10 @@ export function ProductsPage({ store, token }: PageProps) {
         {filtered.length === 0 ? (
           <div className="empty">
             {productsQuery.isLoading
-              ? 'Loading...'
+              ? t('Loading...')
               : productsQuery.data.length === 0
-                ? 'No products yet. Add your first product to start selling.'
-                : 'No products match your filters.'}
+                ? t('No products yet. Add your first product to start selling.')
+                : t('No products match your filters.')}
           </div>
         ) : null}
       </div>

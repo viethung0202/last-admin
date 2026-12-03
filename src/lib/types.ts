@@ -18,6 +18,7 @@ export type Store = {
   name: string
   currency: string
   shippingFee: string
+  b2bMinOrder?: string
   domains: Domain[]
   role: Role
   status?: 'ACTIVE' | 'SUSPENDED'
@@ -62,7 +63,12 @@ export type Product = {
   images: Array<{ id: string; url: string; alt: string | null; position: number }>
   options: Array<{ id: string; name: string; values: Array<{ id: string; value: string }> }>
   variants: Variant[]
+  metafields?: Record<string, string | number | boolean>
 }
+
+export type MetafieldType = 'TEXT' | 'NUMBER' | 'BOOLEAN' | 'DATE'
+
+export type MetafieldDefinition = { id: string; key: string; name: string; type: MetafieldType }
 
 export type OrderStatus = 'DRAFT' | 'PENDING' | 'PAID' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
 
@@ -108,6 +114,11 @@ export type Customer = {
   orderCount: number
   totalSpent: string
   lastOrderAt: string | null
+  companyName: string | null
+  taxCode: string | null
+  b2bDiscount: string | null
+  // set once the shopper made a storefront account (needed for wholesale prices)
+  passwordSetAt: string | null
 }
 
 export type Member = {

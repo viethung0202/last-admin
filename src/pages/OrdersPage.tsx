@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { t } from '../lib/i18n'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { ORDER_STATUSES, formatDate, formatMoney } from '../lib/format'
 import type { Order, OrderStatus, PageProps } from '../lib/types'
@@ -23,7 +24,7 @@ export function OrdersPage({ store, token, notify }: PageProps) {
       }),
     {
       onSuccess: async () => {
-        notify('Order status updated')
+        notify(t('Order status updated'))
         await ordersQuery.refetch()
       },
       onError: notify,
@@ -34,7 +35,7 @@ export function OrdersPage({ store, token, notify }: PageProps) {
     ({ orderId, ...body }) => apiRequest(`${base}/${orderId}/shipment`, { method: 'PATCH', token, body: JSON.stringify(body) }),
     {
       onSuccess: async () => {
-        notify('Shipment saved. The order is SHIPPED.')
+        notify(t('Shipment saved. The order is SHIPPED.'))
         await ordersQuery.refetch()
       },
       onError: notify,
@@ -46,7 +47,7 @@ export function OrdersPage({ store, token, notify }: PageProps) {
     ({ orderId, action }) => apiRequest(`${base}/${orderId}/ghn${action === 'sync' ? '/sync' : ''}`, { method: 'POST', token }),
     {
       onSuccess: async (order, { action }) => {
-        notify(action === 'create' ? `GHN shipment ${order.trackingCode} created` : `GHN status: ${order.shippingStatus}`)
+        notify(action === 'create' ? t('GHN shipment {code} created', { code: order.trackingCode ?? '' }) : t('GHN status: {status}', { status: order.shippingStatus ?? '' }))
         await ordersQuery.refetch()
       },
       onError: notify,
@@ -58,7 +59,7 @@ export function OrdersPage({ store, token, notify }: PageProps) {
     (orderId) => apiRequest(`${base}/${orderId}/refund`, { method: 'POST', token }),
     {
       onSuccess: async () => {
-        notify('Refunded through VNPAY. The order is cancelled and stock returned.')
+        notify(t('Refunded through VNPAY. The order is cancelled and stock returned.'))
         await ordersQuery.refetch()
       },
       onError: notify,
@@ -73,25 +74,25 @@ export function OrdersPage({ store, token, notify }: PageProps) {
     <section className="panel order-list">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">Orders</p>
-          <h2>{orders.length} orders</h2>
+          <p className="eyebrow">{t('Orders')}</p>
+          <h2>{ordersQuery.isLoading && orders.length === 0 ? t('Orders') : t('{count} orders', { count: orders.length })}</h2>
         </div>
         <button type="button" className="secondary" onClick={() => ordersQuery.refetch()}>
-          {ordersQuery.isLoading ? 'Loading...' : 'Refresh'}
+          {ordersQuery.isLoading ? t('Loading...') : t('Refresh')}
         </button>
       </div>
       {ordersQuery.error ? <div className="notice">{ordersQuery.error}</div> : null}
       <div className="filterbar">
         <label>
-          Status
+          {t('Status')}
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'ALL' | OrderStatus)}
           >
-            <option value="ALL">All</option>
+            <option value="ALL">{t('All')}</option>
             {ORDER_STATUSES.map((status) => (
               <option key={status} value={status}>
-                {status}
+                {t(status)}
               </option>
             ))}
           </select>
@@ -103,13 +104,13 @@ export function OrdersPage({ store, token, notify }: PageProps) {
             <div className="order-row">
               <div>
                 <strong>
-                  #{order.id.slice(-6)} · {order.guestName ?? 'Guest customer'}
+                  #{order.id.slice(-6)} · {order.guestName ?? t('Guest customer')}
                 </strong>
-                <span>{order.guestEmail ?? 'No email'}</span>
+                <span>{order.guestEmail ?? t('No email')}</span>
                 <span>
                   {(() => {
                     const p = order.payments.find((x) => x.status === 'SUCCEEDED' || x.status === 'REFUNDED') ?? order.payments.at(-1)
-                    return p ? `${p.method} · ${p.status}` : 'No payment'
+                    return p ? `${p.method} · ${t(p.status)}` : t('No payment')
                   })()}
                 </span>
               </div>
@@ -126,7 +127,7 @@ export function OrdersPage({ store, token, notify }: PageProps) {
               >
                 {ORDER_STATUSES.map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {t(status)}
                   </option>
                 ))}
               </select>
@@ -137,11 +138,11 @@ export function OrdersPage({ store, token, notify }: PageProps) {
                   className="secondary"
                   disabled={refundMutation.isPending}
                   onClick={() =>
-                    confirm(`Refund ${formatMoney(order.total, store.currency)} to the customer through VNPAY? The order will be cancelled.`) &&
+                    confirm(t('Refund {amount} to the customer through VNPAY? The order will be cancelled.', { amount: formatMoney(order.total, store.currency) })) &&
                     refundMutation.mutate(order.id).catch(() => undefined)
                   }
                 >
-                  Refund
+                  {t('Refund')}
                 </button>
               ) : null}
               <button
@@ -149,7 +150,7 @@ export function OrdersPage({ store, token, notify }: PageProps) {
                 className="secondary"
                 onClick={() => setOpenId(openId === order.id ? null : order.id)}
               >
-                {openId === order.id ? 'Hide' : 'Items'}
+                {openId === order.id ? t('Hide') : t('Items')}
               </button>
             </div>
             {openId === order.id ? (
@@ -167,26 +168,26 @@ export function OrdersPage({ store, token, notify }: PageProps) {
                 ))}
                 {Number(order.shippingFee) > 0 ? (
                   <li>
-                    <span>Shipping</span>
+                    <span>{t('Shipping')}</span>
                     <span>{formatMoney(order.shippingFee, store.currency)}</span>
                   </li>
                 ) : null}
                 {Number(order.discountAmount) > 0 ? (
                   <li>
-                    <span>Discount {order.discountCode}</span>
+                    <span>{t('Discount {code}', { code: order.discountCode ?? '' })}</span>
                     <span>−{formatMoney(order.discountAmount, store.currency)}</span>
                   </li>
                 ) : null}
-                {order.note ? <li><span>Note: {order.note}</span></li> : null}
+                {order.note ? <li><span>{t('Note: {note}', { note: order.note })}</span></li> : null}
                 {order.shippingAddress ? (
                   <li>
-                    <span>Ship to: {order.guestName} · {order.shippingPhone} · {order.shippingAddress}</span>
+                    <span>{t('Ship to:')} {order.guestName} · {order.shippingPhone} · {order.shippingAddress}</span>
                   </li>
                 ) : null}
                 {order.carrier === 'GHN' && order.trackingCode ? (
                   <li>
                     <span>
-                      GHN <strong>{order.trackingCode}</strong> · {order.shippingStatus ?? 'unknown'}
+                      GHN <strong>{order.trackingCode}</strong> · {order.shippingStatus ?? t('unknown')}
                     </span>
                     <button
                       type="button"
@@ -194,18 +195,18 @@ export function OrdersPage({ store, token, notify }: PageProps) {
                       disabled={ghnMutation.isPending}
                       onClick={() => ghnMutation.mutate({ orderId: order.id, action: 'sync' }).catch(() => undefined)}
                     >
-                      Sync status
+                      {t('Sync status')}
                     </button>
                   </li>
                 ) : order.shippingWard && (order.status === 'PAID' || (order.status === 'PENDING' && order.payments.some((p) => p.method === 'COD'))) ? (
                   <li>
-                    <span>Book this parcel with GHN (pickup at your GHN shop address)</span>
+                    <span>{t('Book this parcel with GHN (pickup at your GHN shop address)')}</span>
                     <button
                       type="button"
                       disabled={ghnMutation.isPending}
                       onClick={() => ghnMutation.mutate({ orderId: order.id, action: 'create' }).catch(() => undefined)}
                     >
-                      {ghnMutation.isPending ? 'Booking...' : 'Create GHN shipment'}
+                      {ghnMutation.isPending ? t('Booking...') : t('Create GHN shipment')}
                     </button>
                   </li>
                 ) : null}
@@ -225,15 +226,16 @@ export function OrdersPage({ store, token, notify }: PageProps) {
             ) : null}
           </article>
         ))}
-        {orders.length === 0 ? (
-          <div className="empty">No orders yet. Storefront checkout will create them here.</div>
+        {orders.length === 0 && ordersQuery.isLoading ? <div className="empty">{t('Loading...')}</div> : null}
+        {orders.length === 0 && !ordersQuery.isLoading ? (
+          <div className="empty">{t('No orders yet. Storefront checkout will create them here.')}</div>
         ) : null}
       </div>
     </section>
   )
 }
 
-const CARRIERS = ['GHN', 'GHTK', 'Viettel Post', 'VNPost', 'J&T Express', 'Other']
+const CARRIERS = ['GHN', 'GHTK', 'Viettel Post', 'VNPost', 'J&T Express', 'Other'] // raw values are saved to the order
 
 // Manual shipment: the merchant books the parcel with a carrier and types the tracking code here.
 function ShipmentForm({ order, busy, onSave }: { order: Order; busy: boolean; onSave: (carrier: string, trackingCode: string) => void }) {
@@ -247,14 +249,14 @@ function ShipmentForm({ order, busy, onSave }: { order: Order; busy: boolean; on
         onSave(carrier, trackingCode)
       }}
     >
-      <select value={carrier} onChange={(e) => setCarrier(e.target.value)} aria-label="Carrier">
+      <select value={carrier} onChange={(e) => setCarrier(e.target.value)} aria-label={t('Carrier')}>
         {CARRIERS.map((c) => (
-          <option key={c}>{c}</option>
+          <option key={c} value={c}>{c === 'Other' ? t('Other') : c}</option>
         ))}
       </select>
-      <input required placeholder="Tracking code" value={trackingCode} onChange={(e) => setTrackingCode(e.target.value)} />
+      <input required placeholder={t('Tracking code')} value={trackingCode} onChange={(e) => setTrackingCode(e.target.value)} />
       <button type="submit" disabled={busy}>
-        {order.trackingCode ? 'Update shipment' : 'Mark shipped'}
+        {order.trackingCode ? t('Update shipment') : t('Mark shipped')}
       </button>
     </form>
   )

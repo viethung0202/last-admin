@@ -6,21 +6,40 @@ import '@puckeditor/core/puck.css'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate, formatMoney } from '../lib/format'
 import type { Collection, PageDetail, PageProps, Product, TemplateDetail } from '../lib/types'
-import { createSections } from '../builder/sections'
+import { createSections, pageRoot } from '../builder/sections'
+import { lang, t } from '../lib/i18n'
+import { puckVi } from '../lib/vi/puck'
+
+const puckDictionary = lang === 'vi' ? puckVi : undefined
 
 const VIEWPORTS = [
-  { width: 390, height: 'auto' as const, label: 'Mobile', icon: 'Smartphone' as const },
-  { width: 768, height: 'auto' as const, label: 'Tablet', icon: 'Tablet' as const },
-  { width: 1280, height: 'auto' as const, label: 'Desktop', icon: 'Monitor' as const },
+  { width: 390, height: 'auto' as const, label: t('Mobile'), icon: 'Smartphone' as const },
+  { width: 768, height: 'auto' as const, label: t('Tablet'), icon: 'Tablet' as const },
+  { width: 1280, height: 'auto' as const, label: t('Desktop'), icon: 'Monitor' as const },
 ]
+
+// sections.tsx is shared byte-for-byte with the storefront, so its English labels are translated here
+type FieldMap = ReturnType<typeof createSections>[string]['fields']
+function translateFields(fields: FieldMap): FieldMap {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, f]) => [key, 'options' in f ? { ...f, label: t(f.label), options: f.options.map((o) => ({ ...o, label: t(o.label) })) } : { ...f, label: t(f.label) }]),
+  )
+}
 
 function builderConfig(ctx: Parameters<typeof createSections>[0]): Config {
   const sections = createSections(ctx)
   return {
     components: Object.fromEntries(
-      Object.entries(sections).map(([type, s]) => [type, { label: s.label, fields: s.fields, defaultProps: s.defaultProps, render: s.render }]),
+      Object.entries(sections).map(([type, s]) => [
+        type,
+        { label: t(s.label), fields: translateFields(s.fields), defaultProps: s.defaultProps, render: s.render },
+      ]),
     ),
-    root: { fields: {}, render: ({ children }: { children: ReactNode }) => <div className="sf-root">{children}</div> },
+    root: {
+      fields: translateFields(pageRoot.fields),
+      defaultProps: pageRoot.defaultProps,
+      render: (props: { children: ReactNode; palette?: string; font?: string }) => <div className="sf-root">{pageRoot.render(props)}</div>,
+    },
   } as Config
 }
 
@@ -57,7 +76,7 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
   }
   const saveMutation = useMutation<Data, PageDetail>(
     (data) => apiRequest(`${base}/draft`, { method: 'PUT', token, body: JSON.stringify({ data }) }),
-    { onSuccess: (page) => onPage(page, 'Draft saved'), onError: notify },
+    { onSuccess: (page) => onPage(page, t('Draft saved')), onError: notify },
   )
   // publish = save the current editor state, then snapshot it
   const publishMutation = useMutation<Data, PageDetail>(
@@ -65,13 +84,13 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
       await apiRequest(`${base}/draft`, { method: 'PUT', token, body: JSON.stringify({ data }) })
       return apiRequest(`${base}/publish`, { method: 'POST', token })
     },
-    { onSuccess: (page) => onPage(page, `Published version ${page.publishedVersion?.version}`), onError: notify },
+    { onSuccess: (page) => onPage(page, t('Published version {version}', { version: page.publishedVersion?.version ?? '' })), onError: notify },
   )
   const restoreMutation = useMutation<string, PageDetail>(
     (versionId) => apiRequest(`${base}/versions/${versionId}/restore`, { method: 'POST', token }),
     {
       onSuccess: (page) => {
-        onPage(page, 'Version restored into the draft. Publish to make it live.')
+        onPage(page, t('Version restored into the draft. Publish to make it live.'))
         setRev((r) => r + 1)
       },
       onError: notify,
@@ -80,7 +99,7 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
 
   const page = pageQuery.data
   if (pageQuery.error) return <div className="notice">{pageQuery.error}</div>
-  if (!page) return <div className="empty">Loading editor...</div>
+  if (!page) return <div className="empty">{t('Loading editor...')}</div>
 
   const busy = saveMutation.isPending || publishMutation.isPending || restoreMutation.isPending
 
@@ -93,29 +112,30 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         headerTitle={page.title}
         headerPath={page.slug === 'home' ? '/' : `/pages/${page.slug}`}
         viewports={VIEWPORTS}
+        dictionary={puckDictionary}
         height="100%"
         onChange={() => setDirty(true)}
         renderHeaderActions={({ state }) => (
           <div className="builder-actions">
             <a className="builder-exit" href="#/pages">
-              ← Exit
+              {t('← Exit')}
             </a>
             <span className={page.publishedVersion ? 'badge success' : 'badge'}>
-              {page.publishedVersion ? `Live v${page.publishedVersion.version}` : 'Not published'}
+              {page.publishedVersion ? t('Live v{version}', { version: page.publishedVersion.version }) : t('Not published')}
             </span>
-            {dirty ? <span className="badge">Unsaved changes</span> : null}
+            {dirty ? <span className="badge">{t('Unsaved changes')}</span> : null}
             <select
-              aria-label="Version history"
+              aria-label={t('Version history')}
               value=""
               disabled={busy || page.versions.length === 0}
               onChange={(e) => {
                 const v = page.versions.find((x) => x.id === e.target.value)
-                if (v && (!dirty || confirm('Discard unsaved changes and restore this version?'))) {
+                if (v && (!dirty || confirm(t('Discard unsaved changes and restore this version?')))) {
                   restoreMutation.mutate(v.id).catch(() => undefined)
                 }
               }}
             >
-              <option value="">History ({page.versions.length})</option>
+              <option value="">{t('History ({count})', { count: page.versions.length })}</option>
               {page.versions.map((v) => (
                 <option key={v.id} value={v.id}>
                   v{v.version} · {formatDate(v.createdAt)}
@@ -123,10 +143,10 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
               ))}
             </select>
             <button type="button" className="secondary" disabled={busy} onClick={() => saveMutation.mutate(state.data).catch(() => undefined)}>
-              Save draft
+              {t('Save draft')}
             </button>
             <button type="button" disabled={busy} onClick={() => publishMutation.mutate(state.data).catch(() => undefined)}>
-              Publish
+              {t('Publish')}
             </button>
           </div>
         )}
@@ -144,45 +164,46 @@ export function TemplateEditorPage({ token, notify, id }: { token: string; notif
   const saveMutation = useMutation<{ data?: Data; published?: boolean }, TemplateDetail>(
     (input) => apiRequest(base, { method: 'PUT', token, body: JSON.stringify(input) }),
     {
-      onSuccess: (t, input) => {
-        query.setData((current) => (current ? { ...current, ...t, data: input.data ?? current.data } : current))
+      onSuccess: (saved, input) => {
+        query.setData((current) => (current ? { ...current, ...saved, data: input.data ?? current.data } : current))
         setDirty(false)
-        notify(input.published === undefined ? 'Template saved' : input.published ? 'Template published' : 'Template hidden')
+        notify(input.published === undefined ? t('Template saved') : input.published ? t('Template published') : t('Template hidden'))
       },
       onError: notify,
     },
   )
 
-  const t = query.data
+  const tpl = query.data
   if (query.error) return <div className="notice">{query.error}</div>
-  if (!t) return <div className="empty">Loading editor...</div>
+  if (!tpl) return <div className="empty">{t('Loading editor...')}</div>
 
   return (
     <div className="builder-screen">
       <Puck
         config={config}
-        data={t.data as Data}
-        headerTitle={t.name}
+        data={tpl.data as Data}
+        headerTitle={tpl.name}
         headerPath="template"
         viewports={VIEWPORTS}
+        dictionary={puckDictionary}
         height="100%"
         onChange={() => setDirty(true)}
         renderHeaderActions={({ state }) => (
           <div className="builder-actions">
             <a className="builder-exit" href="#/platform/templates">
-              ← Exit
+              {t('← Exit')}
             </a>
-            <span className={t.published ? 'badge success' : 'badge'}>{t.published ? 'Published' : 'Hidden'}</span>
-            {dirty ? <span className="badge">Unsaved changes</span> : null}
+            <span className={tpl.published ? 'badge success' : 'badge'}>{tpl.published ? t('Published') : t('Hidden')}</span>
+            {dirty ? <span className="badge">{t('Unsaved changes')}</span> : null}
             <button type="button" className="secondary" disabled={saveMutation.isPending} onClick={() => saveMutation.mutate({ data: state.data }).catch(() => undefined)}>
-              Save
+              {t('Save')}
             </button>
             <button
               type="button"
               disabled={saveMutation.isPending}
-              onClick={() => saveMutation.mutate({ data: state.data, published: !t.published }).catch(() => undefined)}
+              onClick={() => saveMutation.mutate({ data: state.data, published: !tpl.published }).catch(() => undefined)}
             >
-              {t.published ? 'Save & hide' : 'Save & publish'}
+              {tpl.published ? t('Save & hide') : t('Save & publish')}
             </button>
           </div>
         )}

@@ -109,7 +109,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         return (
           <section
             className={`sec-hero h-${p.height} a-${p.align}${img ? ' has-image' : ''}`}
-            style={img ? { backgroundImage: `linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.35)), url("${img}")` } : undefined}
+            style={img ? { backgroundImage: `linear-gradient(var(--sec-overlay),var(--sec-overlay)), url("${img}")` } : undefined}
           >
             <div>
               <h1>{p.title}</h1>
@@ -239,11 +239,32 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
   }
 }
 
+// Page-wide look (root props): colour palette + font, as CSS variables in sections.css.
+// The AI service picks them from the brief (ai/service/backends.py page_style); keep the names in sync.
+export const PALETTES = ['default', 'floral', 'warm', 'luxury', 'cool', 'youthful', 'bold']
+export const FONTS = ['sans', 'serif', 'display']
+export const pageRoot = {
+  fields: {
+    palette: { type: 'select', label: 'Color palette', options: opts(...PALETTES) },
+    font: { type: 'radio', label: 'Font', options: opts(...FONTS) },
+  } satisfies Record<string, Field>,
+  defaultProps: { palette: 'default', font: 'sans' },
+  render: ({ children, palette, font }: { children?: ReactNode; palette?: unknown; font?: unknown }) => (
+    // only known names reach the class list; anything else falls back to the default look
+    <div className={`sec-page p-${PALETTES.includes(palette as string) ? palette : 'default'} f-${FONTS.includes(font as string) ? font : 'sans'}`}>
+      {children}
+    </div>
+  ),
+}
+
 // Storefront renderer: unknown section types (e.g. from a newer admin) are skipped.
 export function renderPage(data: PageData, sections: Record<string, SectionDef>) {
-  return data.content.map((section, i) => {
-    const def = sections[section.type]
-    return def ? <div key={section.props.id ?? i}>{def.render({ ...def.defaultProps, ...section.props })}</div> : null
+  return pageRoot.render({
+    ...data.root?.props,
+    children: data.content.map((section, i) => {
+      const def = sections[section.type]
+      return def ? <div key={section.props.id ?? i}>{def.render({ ...def.defaultProps, ...section.props })}</div> : null
+    }),
   })
 }
 
@@ -252,7 +273,7 @@ export function renderPage(data: PageData, sections: Record<string, SectionDef>)
 export function starterHome(): PageData {
   const defs = createSections({ products: [], collections: [], money: String })
   return {
-    root: { props: {} },
+    root: { props: { ...pageRoot.defaultProps } },
     content: ['Hero', 'CollectionList', 'ProductGrid', 'RichText'].map((type) => ({
       type,
       props: { id: `${type}-1`, ...defs[type].defaultProps },

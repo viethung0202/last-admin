@@ -3,6 +3,8 @@ import { FileEdit, Home, Layers, LayoutTemplate, Percent, Settings, ShoppingCart
 import type { FormEvent } from 'react'
 import { apiRequest, useMutation, useQuery } from './lib/api'
 import { readStorage } from './lib/format'
+import { t } from './lib/i18n'
+import { LanguageSelect } from './components/LanguageSelect'
 import type { PageProps, Store, User } from './lib/types'
 import { CollectionsPage } from './pages/CollectionsPage'
 import { CustomersPage } from './pages/CustomersPage'
@@ -45,10 +47,17 @@ function routeFromHash(): { tab: Tab; param?: string; id?: string } {
   return NAV.some(([key]) => key === tab) ? { tab: tab as Tab, param } : { tab: 'dashboard' }
 }
 
+// The store is in the path, like Shopify's admin.shopify.com/store/<handle>: /store/moc-coffee#/orders.
+// The page inside the store stays in the hash, so every href="#/..." link keeps working.
+const slugFromPath = () => decodeURIComponent(location.pathname.match(/^\/store\/([^/]+)/)?.[1] ?? '')
+function storeUrl(slug: string, hash = '#/dashboard') {
+  return slug ? `/store/${encodeURIComponent(slug)}${hash}` : `/${hash.startsWith('#/platform') ? hash : ''}`
+}
+
 function App() {
   const [token, setToken] = useState(() => localStorage.getItem('hula.token') ?? '')
   const [user, setUser] = useState<User | null>(() => readStorage('hula.user'))
-  const [storeSlug, setStoreSlug] = useState(() => localStorage.getItem('hula.storeSlug') ?? '')
+  const [storeSlug, setStoreSlug] = useState(() => slugFromPath() || localStorage.getItem('hula.storeSlug') || '')
   const [route, setRoute] = useState(routeFromHash)
   const { tab, param, id } = route
   const [message, setMessage] = useState('')
@@ -61,9 +70,22 @@ function App() {
 
   useEffect(() => {
     const onHash = () => setRoute(routeFromHash())
+    // back/forward between stores
+    const onPop = () => {
+      setStoreSlug(slugFromPath())
+      setRoute(routeFromHash())
+    }
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    window.addEventListener('popstate', onPop)
+    return () => {
+      window.removeEventListener('hashchange', onHash)
+      window.removeEventListener('popstate', onPop)
+    }
   }, [])
+  // keep the address bar on /store/<slug> (e.g. a store restored from localStorage on "/")
+  useEffect(() => {
+    if (storeSlug && slugFromPath() !== storeSlug) history.replaceState(null, '', storeUrl(storeSlug, location.hash || '#/dashboard'))
+  }, [storeSlug])
 
   const storesQuery = useQuery<Store[]>(
     ['my-stores', token],
@@ -91,6 +113,9 @@ function App() {
     setStoreSlug(next?.slug ?? '')
     localStorage.setItem('hula.storeSlug', next?.slug ?? '')
     setMessage('')
+    // a different store starts on its Home page
+    history.pushState(null, '', storeUrl(next?.slug ?? ''))
+    setRoute(routeFromHash())
   }
 
   function upsertStore(next: Store) {
@@ -100,6 +125,7 @@ function App() {
     ])
     setStoreSlug(next.slug)
     localStorage.setItem('hula.storeSlug', next.slug)
+    if (slugFromPath() !== next.slug) history.replaceState(null, '', storeUrl(next.slug, location.hash || '#/dashboard'))
   }
 
   function signOut() {
@@ -126,19 +152,19 @@ function App() {
           <div className="account">
             {isAdmin ? (
               <a className={`ghost${onPlatform ? ' active' : ''}`} href={onPlatform ? '#/dashboard' : '#/platform/stores'}>
-                {onPlatform ? 'Back to store' : 'Platform'}
+                {onPlatform ? t('Back to store') : t('Platform')}
               </a>
             ) : null}
             {store && !onPlatform ? (
               <button type="button" className="ghost" onClick={() => selectStore(null)}>
-                Switch store
+                {t('Switch store')}
               </button>
             ) : null}
             <span className="avatar" title={user.email}>
               {user.name.slice(0, 1).toUpperCase()}
             </span>
             <button type="button" className="ghost" onClick={signOut}>
-              Sign out
+              {t('Sign out')}
             </button>
           </div>
         ) : null}
@@ -154,14 +180,14 @@ function App() {
                 className={`nav-item${sub ? ' sub' : ''}${tab === key ? ' active' : ''}`}
               >
                 <Icon size={16} aria-hidden />
-                {label}
+                {t(label)}
               </a>
             ))}
           </nav>
           {store ? (
             <div className="store-card">
               <strong>{store.domains.find((d) => d.isPrimary)?.hostname ?? store.slug}</strong>
-              <span>{store.role === 'OWNER' ? 'Owner' : 'Staff'}</span>
+              <span>{store.role === 'OWNER' ? t('Owner') : t('Staff')}</span>
             </div>
           ) : null}
         </aside>
@@ -170,7 +196,7 @@ function App() {
       <main className="workspace">
         {message ? (
           <div className="notice" onClick={() => setMessage('')}>
-            {message}
+            {t(message)}
           </div>
         ) : null}
 
@@ -181,18 +207,20 @@ function App() {
               setToken(data.token)
               localStorage.setItem('hula.user', JSON.stringify(data.user))
               localStorage.setItem('hula.token', data.token)
-              setMessage(`Signed in as ${data.user.email}`)
+              setMessage(t('Signed in as {email}', { email: data.user.email }))
             }}
             notify={setMessage}
           />
         ) : onPlatform ? (
           param === 'templates' && id ? (
-            <Suspense fallback={<div className="empty">Loading editor...</div>}>
+            <Suspense fallback={<div className="empty">{t('Loading editor...')}</div>}>
               <TemplateEditorPage key={id} id={id} token={token} notify={setMessage} />
             </Suspense>
           ) : (
             <PlatformPage token={token} notify={setMessage} section={param || 'stores'} />
           )
+        ) : !pageProps && storesQuery.isLoading && storesQuery.data.length === 0 ? (
+          <div className="empty">{t('Loading...')}</div>
         ) : !pageProps ? (
           <StorePicker
             token={token}
@@ -209,7 +237,7 @@ function App() {
             {tab === 'drafts' ? <DraftOrdersPage {...pageProps} /> : null}
             {tab === 'discounts' ? <DiscountsPage {...pageProps} /> : null}
             {tab === 'pages' && param ? (
-              <Suspense fallback={<div className="empty">Loading editor...</div>}>
+              <Suspense fallback={<div className="empty">{t('Loading editor...')}</div>}>
                 <PageEditorPage key={param} {...pageProps} />
               </Suspense>
             ) : null}
@@ -247,9 +275,10 @@ function AuthPanel({
   return (
     <section className="panel auth-panel">
       <div>
-        <p className="eyebrow">Access</p>
-        <h2>{mode === 'login' ? 'Sign in' : 'Create merchant account'}</h2>
+        <p className="eyebrow">{t('Access')}</p>
+        <h2>{mode === 'login' ? t('Sign in') : t('Create merchant account')}</h2>
       </div>
+      <LanguageSelect />
       <div className="segmented">
         {(['login', 'register'] as const).map((value) => (
           <button
@@ -261,19 +290,19 @@ function AuthPanel({
               setForm({ name: '', email: '', password: '' })
             }}
           >
-            {value === 'login' ? 'Login' : 'Register'}
+            {value === 'login' ? t('Login') : t('Register')}
           </button>
         ))}
       </div>
       <form onSubmit={submit} className="form-grid">
         {mode === 'register' ? (
           <label>
-            Name
+            {t('Name')}
             <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </label>
         ) : null}
         <label>
-          Email
+          {t('Email')}
           <input
             type="email"
             value={form.email}
@@ -281,7 +310,7 @@ function AuthPanel({
           />
         </label>
         <label>
-          Password
+          {t('Password')}
           <input
             type="password"
             value={form.password}
@@ -289,7 +318,7 @@ function AuthPanel({
           />
         </label>
         <button type="submit" disabled={authMutation.isPending}>
-          {authMutation.isPending ? 'Working...' : 'Continue'}
+          {authMutation.isPending ? t('Working...') : t('Continue')}
         </button>
       </form>
     </section>

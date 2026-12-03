@@ -1,10 +1,33 @@
 /* SHARED FILE: identical copy in admin/src/builder/ and storefront/src/builder/. */
+/* Page look: root props palette/font set these variables (see pageRoot in sections.tsx). */
+.sec-page {
+  --sec-bg: #fff; --sec-text: #121212; --sec-surface: #f3f3f3; --sec-muted: #6b6b6b;
+  --sec-btn: #121212; --sec-btn-text: #fff; --sec-accent: #334fb4; --sec-accent-text: #fff;
+  --sec-overlay: rgba(0, 0, 0, .35); --sec-light-btn: #fff; --sec-light-btn-text: #121212;
+  --sec-heading-font: inherit; --sec-heading-transform: none; --sec-heading-spacing: normal;
+  background: var(--sec-bg);
+  color: var(--sec-text);
+  /* full-bleed background: paint the page colour into the side gutters of the storefront layout */
+  box-shadow: 0 0 0 100vmax var(--sec-bg);
+  clip-path: inset(0 -100vmax);
+}
+.sec-page.p-floral { --sec-bg: #fff5f7; --sec-text: #2f3b2f; --sec-surface: #f9e1e6; --sec-muted: #7a6a6e; --sec-btn: #4f7d5a; --sec-accent: #d77a91; --sec-overlay: rgba(90, 30, 55, .4); --sec-light-btn: #4f7d5a; --sec-light-btn-text: #fff; }
+.sec-page.p-warm { --sec-bg: #fbf6ef; --sec-text: #3b2a1e; --sec-surface: #efe1cf; --sec-muted: #85705d; --sec-btn: #8a4b2a; --sec-accent: #b8683a; --sec-overlay: rgba(70, 35, 15, .45); --sec-light-btn: #fbf6ef; --sec-light-btn-text: #3b2a1e; }
+.sec-page.p-luxury { --sec-bg: #15130f; --sec-text: #f2ece1; --sec-surface: #262119; --sec-muted: #a99f8d; --sec-btn: #c9a96a; --sec-btn-text: #15130f; --sec-accent: #c9a96a; --sec-accent-text: #15130f; --sec-overlay: rgba(10, 8, 5, .6); --sec-light-btn: #c9a96a; --sec-light-btn-text: #15130f; }
+.sec-page.p-cool { --sec-bg: #f6f9fc; --sec-text: #14273a; --sec-surface: #dde9f3; --sec-muted: #5f7385; --sec-btn: #1f5f8b; --sec-accent: #2f80b8; --sec-overlay: rgba(10, 40, 70, .45); --sec-light-btn: #fff; --sec-light-btn-text: #1f5f8b; }
+.sec-page.p-youthful { --sec-bg: #fffdf6; --sec-text: #1d1d1f; --sec-surface: #ffe8a3; --sec-muted: #6f6a5a; --sec-btn: #ff5a5f; --sec-accent: #7b61ff; --sec-overlay: rgba(70, 20, 110, .35); --sec-light-btn: #ff5a5f; --sec-light-btn-text: #fff; }
+.sec-page.p-bold { --sec-bg: #fff; --sec-text: #0a0a0a; --sec-surface: #ffe14d; --sec-muted: #555; --sec-btn: #0a0a0a; --sec-accent: #e4002b; --sec-overlay: rgba(0, 0, 0, .5); --sec-light-btn: #ffe14d; --sec-light-btn-text: #0a0a0a; }
+.sec-page.f-serif { --sec-heading-font: Georgia, 'Times New Roman', serif; }
+.sec-page.f-serif .sec-rich, .sec-page.f-serif .sec-iwt-text { font-family: Georgia, 'Times New Roman', serif; }
+.sec-page.f-display { --sec-heading-transform: uppercase; --sec-heading-spacing: 0.04em; }
+.sec-page h1, .sec-page h2 { font-family: var(--sec-heading-font); text-transform: var(--sec-heading-transform); letter-spacing: var(--sec-heading-spacing); }
+
 .sec-hero {
   display: grid;
   align-items: center;
   padding: 48px 24px;
-  background: #f3f3f3 center / cover no-repeat;
-  color: #121212;
+  background: var(--sec-surface) center / cover no-repeat;
+  color: var(--sec-text);
 }
 .sec-hero.h-small { min-height: 240px; }
 .sec-hero.h-medium { min-height: 400px; }
@@ -18,12 +41,12 @@
 .sec-btn {
   display: inline-block;
   padding: 12px 28px;
-  border: 1px solid #121212;
-  background: #121212;
-  color: #fff;
+  border: 1px solid var(--sec-btn);
+  background: var(--sec-btn);
+  color: var(--sec-btn-text);
   text-decoration: none;
 }
-.sec-btn.light { border-color: #fff; background: #fff; color: #121212; }
+.sec-btn.light { border-color: var(--sec-light-btn); background: var(--sec-light-btn); color: var(--sec-light-btn-text); }
 
 .sec-block, .sec-rich, .sec-iwt {
   max-width: 1200px;
@@ -34,11 +57,11 @@
 .sec-block h2, .sec-rich h2, .sec-iwt h2 { margin: 0 0 20px; font-size: 26px; }
 .sec-rich { max-width: 780px; line-height: 1.7; }
 .sec-rich.a-center { text-align: center; }
-.sec-muted { color: #6b6b6b; }
+.sec-muted { color: var(--sec-muted); }
 
 .sec-iwt { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
 .sec-iwt.img-right .sec-iwt-media { order: 2; }
-.sec-iwt-media { aspect-ratio: 4 / 3; background: #f3f3f3; overflow: hidden; }
+.sec-iwt-media { aspect-ratio: 4 / 3; background: var(--sec-surface); overflow: hidden; }
 .sec-iwt-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sec-iwt-text p { line-height: 1.7; }
 
@@ -52,17 +75,17 @@
   display: grid;
   place-items: center;
   aspect-ratio: 1;
-  background: #f3f3f3;
+  background: var(--sec-surface);
   overflow: hidden;
-  color: #6b6b6b;
+  color: var(--sec-muted);
 }
 .sec-card-media img { width: 100%; height: 100%; object-fit: cover; }
 
 .sec-banner { padding: 12px 24px; text-align: center; font-size: 14px; }
 .sec-banner a { color: inherit; }
-.sec-banner.t-dark { background: #121212; color: #fff; }
-.sec-banner.t-accent { background: #334fb4; color: #fff; }
-.sec-banner.t-light { background: #f3f3f3; color: #121212; }
+.sec-banner.t-dark { background: var(--sec-btn); color: var(--sec-btn-text); }
+.sec-banner.t-accent { background: var(--sec-accent); color: var(--sec-accent-text); }
+.sec-banner.t-light { background: var(--sec-surface); color: var(--sec-text); }
 
 .sec-spacer.s-small { height: 16px; }
 .sec-spacer.s-medium { height: 40px; }
@@ -72,4 +95,52 @@
   .sec-iwt { grid-template-columns: 1fr; }
   .sec-iwt.img-right .sec-iwt-media { order: 0; }
   .sec-grid.cols-3, .sec-grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Effects: CSS only. Sections fade up as they scroll into view (browsers without
+   scroll-driven animations just show them), hero text slides in, cards lift on hover. */
+@keyframes sec-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes sec-pan { from { background-position: 50% 40%; } to { background-position: 50% 60%; } }
+.sec-hero > div > * { animation: sec-rise .8s cubic-bezier(.2, .7, .2, 1) both; }
+.sec-hero > div > :nth-child(2) { animation-delay: .15s; }
+.sec-hero > div > :nth-child(3) { animation-delay: .3s; }
+.sec-hero.has-image { animation: sec-pan 18s ease-in-out infinite alternate; }
+@supports (animation-timeline: view()) {
+  .sec-block, .sec-rich, .sec-iwt { animation: sec-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
+}
+.sec-btn { border-radius: var(--sec-radius); transition: transform .2s, box-shadow .2s, filter .2s; }
+.sec-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0, 0, 0, .18); filter: brightness(1.08); }
+.sec-card { transition: transform .25s; }
+.sec-card:hover { transform: translateY(-4px); }
+.sec-card-media, .sec-iwt-media { border-radius: var(--sec-radius); }
+/* storefront grids use its own ProductCard (.card / .card-media) */
+.sec-grid .card { transition: transform .25s; }
+.sec-grid .card:hover { transform: translateY(-4px); }
+.sec-grid .card-media { overflow: hidden; border-radius: var(--sec-radius); }
+.sec-grid .card-media img { transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
+.sec-grid .card:hover .card-media img { transform: scale(1.06); }
+.sec-page.p-youthful .sec-grid .card-media { border-radius: 24px; }
+.sec-card-media img, .sec-iwt-media img { transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
+.sec-card:hover .sec-card-media img, .sec-iwt:hover .sec-iwt-media img { transform: scale(1.06); }
+.sec-block h2::after, .sec-iwt h2::after, .sec-rich h2::after {
+  content: ''; display: block; width: 48px; height: 3px; margin-top: 10px; background: var(--sec-accent); border-radius: 2px;
+}
+.sec-rich.a-center h2::after { margin-inline: auto; }
+.sec-banner { background-size: 200% 100%; }
+.sec-banner a { text-decoration: none; border-bottom: 1px solid currentColor; }
+
+/* per-palette character */
+.sec-page { --sec-radius: 0; }
+.sec-page.p-floral, .sec-page.p-warm, .sec-page.p-cool { --sec-radius: 12px; }
+.sec-page.p-youthful { --sec-radius: 999px; }
+.sec-page.p-youthful .sec-card-media, .sec-page.p-youthful .sec-iwt-media { border-radius: 24px; }
+.sec-page.p-floral .sec-block h2::after { content: '❀'; width: auto; height: auto; background: none; color: var(--sec-accent); font-size: 18px; }
+.sec-page.p-luxury .sec-block h2::after, .sec-page.p-luxury .sec-iwt h2::after { width: 72px; height: 1px; }
+.sec-page.p-luxury .sec-hero h1 { font-weight: 400; letter-spacing: .02em; }
+.sec-page.p-bold .sec-hero h1 { font-weight: 900; }
+.sec-page.p-youthful .sec-banner.t-accent { background-image: linear-gradient(90deg, #7b61ff, #ff5a5f, #7b61ff); animation: sec-slide 6s linear infinite; }
+@keyframes sec-slide { to { background-position: -200% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sec-page *, .sec-hero { animation: none !important; transition: none !important; }
 }

@@ -4,14 +4,15 @@ import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
 import type { AiJob, PlatformMerchant, PlatformStats, PlatformStore, TemplateSummary, VnpaySettings } from '../lib/types'
 import { starterHome } from '../builder/sections'
+import { t } from '../lib/i18n'
 
 type Props = { token: string; notify: (message: string) => void; section?: string }
 
 const SECTIONS = [
-  ['stores', 'Stores'],
-  ['merchants', 'Merchants'],
-  ['templates', 'Templates'],
-  ['payments', 'Payments'],
+  ['stores', t('Stores')],
+  ['merchants', t('Merchants')],
+  ['templates', t('Templates')],
+  ['payments', t('Payments')],
 ] as const
 
 // Platform admin (operator of the SaaS): lock stores, see merchants, curate templates, shared VNPAY account.
@@ -21,15 +22,15 @@ export function PlatformPage({ token, notify, section = 'stores' }: Props) {
   return (
     <section className="page">
       <div className="page-header">
-        <h2>Platform admin</h2>
+        <h2>{t('Platform admin')}</h2>
       </div>
       {s ? (
         <div className="stats-grid">
           {[
-            ['Stores', s.stores, s.suspended ? `${s.suspended} suspended` : ''],
-            ['Merchants', s.merchants, ''],
-            ['Orders', s.orders, 'all stores'],
-            ['Templates', s.templates, ''],
+            [t('Stores'), s.stores, s.suspended ? t('{count} suspended', { count: s.suspended }) : ''],
+            [t('Merchants'), s.merchants, ''],
+            [t('Orders'), s.orders, t('all stores')],
+            [t('Templates'), s.templates, ''],
           ].map(([label, value, hint]) => (
             <div className="panel stat-card" key={label}>
               <span>{label}</span>
@@ -64,7 +65,7 @@ function Stores({ token, notify, onChange }: Omit<Props, 'section'> & { onChange
     ({ id, status }) => apiRequest(`/platform/stores/${id}`, { method: 'PATCH', token, body: JSON.stringify({ status }) }),
     {
       onSuccess: async (_, { status }) => {
-        notify(status === 'SUSPENDED' ? 'Store suspended' : 'Store activated')
+        notify(status === 'SUSPENDED' ? t('Store suspended') : t('Store activated'))
         await query.refetch()
         onChange()
       },
@@ -80,9 +81,9 @@ function Stores({ token, notify, onChange }: Omit<Props, 'section'> & { onChange
           setSearch(q.trim())
         }}
       >
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by store name or slug" aria-label="Search stores" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search by store name or slug')} aria-label={t('Search stores')} />
         <button type="submit" className="secondary">
-          Search
+          {t('Search')}
         </button>
       </form>
       <div className="panel flush">
@@ -90,12 +91,12 @@ function Stores({ token, notify, onChange }: Omit<Props, 'section'> & { onChange
         <table className="data-table">
           <thead>
             <tr>
-              <th>Store</th>
-              <th>Owner</th>
-              <th>Products</th>
-              <th>Orders</th>
-              <th>Created</th>
-              <th>Status</th>
+              <th>{t('Store')}</th>
+              <th>{t('Owner')}</th>
+              <th>{t('Products')}</th>
+              <th>{t('Orders')}</th>
+              <th>{t('Created')}</th>
+              <th>{t('Status')}</th>
               <th />
             </tr>
           </thead>
@@ -111,7 +112,7 @@ function Stores({ token, notify, onChange }: Omit<Props, 'section'> & { onChange
                 <td>{store.orderCount}</td>
                 <td className="muted">{formatDate(store.createdAt)}</td>
                 <td>
-                  <span className={store.status === 'ACTIVE' ? 'badge success' : 'badge critical'}>{store.status === 'ACTIVE' ? 'Active' : 'Suspended'}</span>
+                  <span className={store.status === 'ACTIVE' ? 'badge success' : 'badge critical'}>{store.status === 'ACTIVE' ? t('Active|store') : t('Suspended')}</span>
                 </td>
                 <td className="row-actions">
                   {store.status === 'ACTIVE' ? (
@@ -120,11 +121,11 @@ function Stores({ token, notify, onChange }: Omit<Props, 'section'> & { onChange
                       className="danger"
                       disabled={statusMutation.isPending}
                       onClick={() =>
-                        confirm(`Suspend "${store.name}"? Shoppers will see the store as closed.`) &&
+                        confirm(t('Suspend "{name}"? Shoppers will see the store as closed.', { name: store.name })) &&
                         statusMutation.mutate({ id: store.id, status: 'SUSPENDED' }).catch(() => undefined)
                       }
                     >
-                      Suspend
+                      {t('Suspend')}
                     </button>
                   ) : (
                     <button
@@ -133,7 +134,7 @@ function Stores({ token, notify, onChange }: Omit<Props, 'section'> & { onChange
                       disabled={statusMutation.isPending}
                       onClick={() => statusMutation.mutate({ id: store.id, status: 'ACTIVE' }).catch(() => undefined)}
                     >
-                      Activate
+                      {t('Activate')}
                     </button>
                   )}
                 </td>
@@ -141,7 +142,7 @@ function Stores({ token, notify, onChange }: Omit<Props, 'section'> & { onChange
             ))}
           </tbody>
         </table>
-        {query.data.length === 0 && !query.isLoading ? <div className="empty">No stores found.</div> : null}
+        {query.data.length === 0 && !query.isLoading ? <div className="empty">{t('No stores found.')}</div> : null}
       </div>
     </>
   )
@@ -155,9 +156,9 @@ function Merchants({ token }: { token: string }) {
       <table className="data-table">
         <thead>
           <tr>
-            <th>Merchant</th>
-            <th>Stores</th>
-            <th>Joined</th>
+            <th>{t('Merchant')}</th>
+            <th>{t('Stores')}</th>
+            <th>{t('Joined')}</th>
           </tr>
         </thead>
         <tbody>
@@ -168,7 +169,7 @@ function Merchants({ token }: { token: string }) {
                 <div className="muted">{m.email}</div>
               </td>
               <td className="muted">
-                {m.stores.length ? m.stores.map((s) => `${s.name} (${s.role === 'OWNER' ? 'owner' : 'staff'}${s.status === 'SUSPENDED' ? ', suspended' : ''})`).join(', ') : '—'}
+                {m.stores.length ? m.stores.map((s) => `${s.name} (${s.role === 'OWNER' ? t('owner') : t('staff')}${s.status === 'SUSPENDED' ? `, ${t('suspended')}` : ''})`).join(', ') : '—'}
               </td>
               <td className="muted">{formatDate(m.createdAt)}</td>
             </tr>
@@ -219,12 +220,12 @@ function Templates({ token, notify, onChange }: Omit<Props, 'section'> & { onCha
         ? apiRequest(`/platform/templates/${id}`, { method: 'PUT', token, body: JSON.stringify(input) })
         : apiRequest('/platform/templates', { method: 'POST', token, body: JSON.stringify({ ...input, data: starterHome() }) }),
     {
-      onSuccess: async (t, input) => {
+      onSuccess: async (created, input) => {
         setForm(EMPTY_TEMPLATE)
         if (input.id) {
-          notify('Template updated')
+          notify(t('Template updated'))
           await refresh()
-        } else location.hash = `#/platform/templates/${t.id}`
+        } else location.hash = `#/platform/templates/${created.id}`
       },
       onError: notify,
     },
@@ -235,7 +236,7 @@ function Templates({ token, notify, onChange }: Omit<Props, 'section'> & { onCha
   )
   const deleteMutation = useMutation<string, unknown>((id) => apiRequest(`/platform/templates/${id}`, { method: 'DELETE', token }), {
     onSuccess: async () => {
-      notify('Template deleted')
+      notify(t('Template deleted'))
       await refresh()
     },
     onError: notify,
@@ -249,30 +250,30 @@ function Templates({ token, notify, onChange }: Omit<Props, 'section'> & { onCha
   return (
     <>
       <form className="panel form-grid" onSubmit={submit}>
-        <h3>{form.id ? 'Edit template details' : 'New template'}</h3>
+        <h3>{form.id ? t('Edit template details') : t('New template')}</h3>
         <label>
-          Template name
-          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Fashion boutique" />
+          {t('Template name')}
+          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={t('e.g. Fashion boutique')} />
         </label>
         <label>
-          Category
-          <input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Fashion, Food, Electronics..." />
+          {t('Category')}
+          <input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder={t('Fashion, Food, Electronics...')} />
         </label>
         <label>
-          Thumbnail URL
+          {t('Thumbnail URL')}
           <input value={form.thumbnailUrl} onChange={(e) => setForm({ ...form, thumbnailUrl: e.target.value })} placeholder="https://..." />
         </label>
         <label>
-          Description
+          {t('Description')}
           <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} />
         </label>
         <div className="actions">
           <button type="submit" disabled={!form.name.trim() || saveMutation.isPending}>
-            {form.id ? 'Save details' : 'Create and design'}
+            {form.id ? t('Save details') : t('Create and design')}
           </button>
           {form.id ? (
             <button type="button" className="secondary" onClick={() => setForm(EMPTY_TEMPLATE)}>
-              Cancel
+              {t('Cancel')}
             </button>
           ) : null}
         </div>
@@ -284,24 +285,24 @@ function Templates({ token, notify, onChange }: Omit<Props, 'section'> & { onCha
           aiMutation.mutate(ai).catch(() => undefined)
         }}
       >
-        <h3>Generate a template with AI</h3>
+        <h3>{t('Generate a template with AI')}</h3>
         <label>
-          Template name
-          <input value={ai.name} onChange={(e) => setAi({ ...ai, name: e.target.value })} placeholder="e.g. Coffee shop" />
+          {t('Template name')}
+          <input value={ai.name} onChange={(e) => setAi({ ...ai, name: e.target.value })} placeholder={t('e.g. Coffee shop')} />
         </label>
         <label>
-          Brief
+          {t('Brief')}
           <textarea value={ai.brief} onChange={(e) => setAi({ ...ai, brief: e.target.value })} rows={3} />
         </label>
         <div className="actions">
           <button type="submit" disabled={!ai.name.trim() || ai.brief.trim().length < 10 || aiMutation.isPending}>
-            Generate
+            {t('Generate')}
           </button>
-          {running ? <span className="badge">Generating…</span> : null}
+          {running ? <span className="badge">{t('Generating…')}</span> : null}
         </div>
         {jobs.data.filter((j) => j.status === 'FAILED').slice(0, 3).map((j) => (
           <div className="notice" key={j.id}>
-            Failed: {j.brief.slice(0, 50)} — {j.error}
+            {t('Failed: {brief} — {error}', { brief: j.brief.slice(0, 50), error: j.error ?? '' })}
           </div>
         ))}
       </form>
@@ -310,58 +311,58 @@ function Templates({ token, notify, onChange }: Omit<Props, 'section'> & { onCha
         <table className="data-table">
           <thead>
             <tr>
-              <th>Template</th>
-              <th>Category</th>
-              <th>Source</th>
-              <th>Status</th>
-              <th>Updated</th>
+              <th>{t('Template')}</th>
+              <th>{t('Category')}</th>
+              <th>{t('Source')}</th>
+              <th>{t('Status')}</th>
+              <th>{t('Updated')}</th>
               <th />
             </tr>
           </thead>
           <tbody>
-            {query.data.map((t) => (
-              <tr key={t.id}>
+            {query.data.map((tpl) => (
+              <tr key={tpl.id}>
                 <td>
                   <div className="thumb-cell">
-                    {t.thumbnailUrl ? <img src={t.thumbnailUrl} alt="" /> : null}
-                    <a href={`#/platform/templates/${t.id}`}>
-                      <strong>{t.name}</strong>
+                    {tpl.thumbnailUrl ? <img src={tpl.thumbnailUrl} alt="" /> : null}
+                    <a href={`#/platform/templates/${tpl.id}`}>
+                      <strong>{tpl.name}</strong>
                     </a>
                   </div>
                 </td>
-                <td className="muted">{t.category ?? '—'}</td>
-                <td className="muted">{t.source === 'AI' ? 'AI' : 'Platform'}</td>
-                <td>{t.published ? <span className="badge success">Published</span> : <span className="badge">Hidden</span>}</td>
-                <td className="muted">{t.updatedAt ? formatDate(t.updatedAt) : ''}</td>
+                <td className="muted">{tpl.category ?? '—'}</td>
+                <td className="muted">{tpl.source === 'AI' ? 'AI' : t('Platform')}</td>
+                <td>{tpl.published ? <span className="badge success">{t('Published')}</span> : <span className="badge">{t('Hidden')}</span>}</td>
+                <td className="muted">{tpl.updatedAt ? formatDate(tpl.updatedAt) : ''}</td>
                 <td className="row-actions">
-                  <a className="btn" href={`#/platform/templates/${t.id}`}>
-                    Design
+                  <a className="btn" href={`#/platform/templates/${tpl.id}`}>
+                    {t('Design')}
                   </a>
                   <button
                     type="button"
                     className="secondary"
                     onClick={() =>
-                      setForm({ id: t.id, name: t.name, category: t.category ?? '', thumbnailUrl: t.thumbnailUrl ?? '', description: t.description ?? '' })
+                      setForm({ id: tpl.id, name: tpl.name, category: tpl.category ?? '', thumbnailUrl: tpl.thumbnailUrl ?? '', description: tpl.description ?? '' })
                     }
                   >
-                    Details
+                    {t('Details')}
                   </button>
-                  <button type="button" className="secondary" onClick={() => patchMutation.mutate({ id: t.id, published: !t.published }).catch(() => undefined)}>
-                    {t.published ? 'Unpublish' : 'Publish'}
+                  <button type="button" className="secondary" onClick={() => patchMutation.mutate({ id: tpl.id, published: !tpl.published }).catch(() => undefined)}>
+                    {tpl.published ? t('Unpublish') : t('Publish')}
                   </button>
                   <button
                     type="button"
                     className="danger"
-                    onClick={() => confirm(`Delete template "${t.name}"? Pages already made from it are kept.`) && deleteMutation.mutate(t.id).catch(() => undefined)}
+                    onClick={() => confirm(t('Delete template "{name}"? Pages already made from it are kept.', { name: tpl.name })) && deleteMutation.mutate(tpl.id).catch(() => undefined)}
                   >
-                    Delete
+                    {t('Delete')}
                   </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        {query.data.length === 0 && !query.isLoading ? <div className="empty">No templates yet. Merchants only see published templates.</div> : null}
+        {query.data.length === 0 && !query.isLoading ? <div className="empty">{t('No templates yet. Merchants only see published templates.')}</div> : null}
       </div>
     </>
   )
@@ -384,7 +385,7 @@ function Payments({ token, notify }: Omit<Props, 'section'>) {
       onSuccess: (data) => {
         query.setData(data)
         setForm({ tmnCode: data.tmnCode, hashSecret: '', payUrl: data.payUrl })
-        notify(data.tmnCode ? 'VNPAY settings saved' : 'VNPAY settings cleared')
+        notify(data.tmnCode ? t('VNPAY settings saved') : t('VNPAY settings cleared'))
       },
       onError: notify,
     },
@@ -392,7 +393,7 @@ function Payments({ token, notify }: Omit<Props, 'section'>) {
   const v = query.data
   // the form is filled when the settings load, so don't show it before (typing would be overwritten)
   if (query.error) return <div className="notice">{query.error}</div>
-  if (!v) return <div className="empty">Loading...</div>
+  if (!v) return <div className="empty">{t('Loading...')}</div>
   return (
     <form
       className="panel form-grid"
@@ -401,31 +402,31 @@ function Payments({ token, notify }: Omit<Props, 'section'>) {
         saveMutation.mutate(form).catch(() => undefined)
       }}
     >
-      <h3>VNPAY merchant account</h3>
+      <h3>{t('VNPAY merchant account')}</h3>
       <p className="muted">
-        One VNPAY account is shared by all stores. Stores turn VNPAY on or off in their own settings.
-        {v?.envFallback ? ' Currently using the server environment config.' : ''}
+        {t('One VNPAY account is shared by all stores. Stores turn VNPAY on or off in their own settings.')}
+        {v?.envFallback ? ` ${t('Currently using the server environment config.')}` : ''}
       </p>
       <label>
-        TMN code
-        <input value={form.tmnCode} onChange={(e) => setForm({ ...form, tmnCode: e.target.value })} placeholder="Leave empty to use the server env config" />
+        {t('TMN code')}
+        <input value={form.tmnCode} onChange={(e) => setForm({ ...form, tmnCode: e.target.value })} placeholder={t('Leave empty to use the server env config')} />
       </label>
       <label>
-        Hash secret
+        {t('Hash secret')}
         <input
           type="password"
           autoComplete="off"
           value={form.hashSecret}
           onChange={(e) => setForm({ ...form, hashSecret: e.target.value })}
-          placeholder={v?.hashSecretSet ? 'Saved. Leave empty to keep it' : 'Required'}
+          placeholder={v?.hashSecretSet ? t('Saved. Leave empty to keep it') : t('Required')}
         />
       </label>
       <label>
-        Payment URL
+        {t('Payment URL')}
         <input value={form.payUrl} onChange={(e) => setForm({ ...form, payUrl: e.target.value })} placeholder="https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html" />
       </label>
       <button type="submit" className="fit" disabled={saveMutation.isPending}>
-        Save
+        {t('Save')}
       </button>
     </form>
   )

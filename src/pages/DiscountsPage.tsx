@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { t } from '../lib/i18n'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatMoney } from '../lib/format'
 import type { Discount, PageProps } from '../lib/types'
@@ -56,7 +57,7 @@ export function DiscountsPage({ store, token, notify }: PageProps) {
       }),
     {
       onSuccess: async () => {
-        notify('Discount saved')
+        notify(t('Discount saved'))
         setForm(null)
         setEditingId(null)
         await query.refetch()
@@ -68,7 +69,7 @@ export function DiscountsPage({ store, token, notify }: PageProps) {
     (id) => apiRequest(`${base}/${id}`, { method: 'DELETE', token }),
     {
       onSuccess: async () => {
-        notify('Discount deleted')
+        notify(t('Discount deleted'))
         await query.refetch()
       },
       onError: notify,
@@ -90,20 +91,20 @@ export function DiscountsPage({ store, token, notify }: PageProps) {
   }
 
   const label = (d: Discount) =>
-    d.type === 'PERCENTAGE' ? `${Number(d.value)}% off` : `${formatMoney(d.value, store.currency)} off`
+    d.type === 'PERCENTAGE' ? t('{amount} off', { amount: `${Number(d.value)}%` }) : t('{amount} off', { amount: formatMoney(d.value, store.currency) })
   const state = (d: Discount) => {
     const now = Date.now()
-    if (!d.active) return ['Disabled', 'badge'] as const
-    if (d.endsAt && new Date(d.endsAt).getTime() < now) return ['Expired', 'badge critical'] as const
-    if (d.startsAt && new Date(d.startsAt).getTime() > now) return ['Scheduled', 'badge'] as const
-    if (d.usageLimit !== null && d.usedCount >= d.usageLimit) return ['Used up', 'badge critical'] as const
-    return ['Active', 'badge success'] as const
+    if (!d.active) return [t('Disabled'), 'badge'] as const
+    if (d.endsAt && new Date(d.endsAt).getTime() < now) return [t('Expired'), 'badge critical'] as const
+    if (d.startsAt && new Date(d.startsAt).getTime() > now) return [t('Scheduled'), 'badge'] as const
+    if (d.usageLimit !== null && d.usedCount >= d.usageLimit) return [t('Used up'), 'badge critical'] as const
+    return [t('Active|discount'), 'badge success'] as const
   }
 
   return (
     <section className="page">
       <div className="page-header">
-        <h2>Discounts</h2>
+        <h2>{t('Discounts')}</h2>
         <button
           type="button"
           onClick={() => {
@@ -111,7 +112,7 @@ export function DiscountsPage({ store, token, notify }: PageProps) {
             setForm(emptyForm)
           }}
         >
-          Create discount
+          {t('Create discount')}
         </button>
       </div>
 
@@ -123,50 +124,50 @@ export function DiscountsPage({ store, token, notify }: PageProps) {
             saveMutation.mutate(form).catch(() => undefined)
           }}
         >
-          <h3 className="card-title">{editingId ? 'Edit discount' : 'New discount code'}</h3>
+          <h3 className="card-title">{editingId ? t('Edit discount') : t('New discount code')}</h3>
           <label>
-            Discount code
+            {t('Discount code')}
             <input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="SUMMER10" />
           </label>
           <div className="two-col">
             <label>
-              Type
+              {t('Type')}
               <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as Form['type'] })}>
-                <option value="PERCENTAGE">Percentage</option>
-                <option value="FIXED">Fixed amount ({store.currency})</option>
+                <option value="PERCENTAGE">{t('Percentage')}</option>
+                <option value="FIXED">{t('Fixed amount ({currency})', { currency: store.currency })}</option>
               </select>
             </label>
             <label>
-              Value
+              {t('Value')}
               <input inputMode="decimal" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
             </label>
             <label>
-              Minimum order ({store.currency})
+              {t('Minimum order ({currency})', { currency: store.currency })}
               <input inputMode="decimal" value={form.minSubtotal} onChange={(e) => setForm({ ...form, minSubtotal: e.target.value })} />
             </label>
             <label>
-              Usage limit
-              <input inputMode="numeric" value={form.usageLimit} placeholder="Unlimited" onChange={(e) => setForm({ ...form, usageLimit: e.target.value })} />
+              {t('Usage limit')}
+              <input inputMode="numeric" value={form.usageLimit} placeholder={t('Unlimited')} onChange={(e) => setForm({ ...form, usageLimit: e.target.value })} />
             </label>
             <label>
-              Starts
+              {t('Starts')}
               <input type="datetime-local" value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} />
             </label>
             <label>
-              Ends
+              {t('Ends')}
               <input type="datetime-local" value={form.endsAt} onChange={(e) => setForm({ ...form, endsAt: e.target.value })} />
             </label>
           </div>
           <label className="check-row">
             <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
-            <span>Active</span>
+            <span>{t('Active|discount')}</span>
           </label>
           <div className="actions end">
             <button type="button" className="secondary" onClick={() => setForm(null)}>
-              Cancel
+              {t('Cancel')}
             </button>
             <button type="submit" disabled={saveMutation.isPending}>
-              Save discount
+              {t('Save discount')}
             </button>
           </div>
         </form>
@@ -177,10 +178,10 @@ export function DiscountsPage({ store, token, notify }: PageProps) {
         <table className="data-table">
           <thead>
             <tr>
-              <th>Code</th>
-              <th>Status</th>
-              <th>Discount</th>
-              <th>Used</th>
+              <th>{t('Code')}</th>
+              <th>{t('Status')}</th>
+              <th>{t('Discount')}</th>
+              <th>{t('Used')}</th>
               <th />
             </tr>
           </thead>
@@ -191,7 +192,7 @@ export function DiscountsPage({ store, token, notify }: PageProps) {
                 <tr key={d.id}>
                   <td>
                     <strong>{d.code}</strong>
-                    {d.minSubtotal ? <div className="muted">Min. {formatMoney(d.minSubtotal, store.currency)}</div> : null}
+                    {d.minSubtotal ? <div className="muted">{t('Min. {amount}', { amount: formatMoney(d.minSubtotal, store.currency) })}</div> : null}
                   </td>
                   <td>
                     <span className={cls}>{text}</span>
@@ -203,14 +204,14 @@ export function DiscountsPage({ store, token, notify }: PageProps) {
                   </td>
                   <td className="row-actions">
                     <button type="button" className="secondary" onClick={() => edit(d)}>
-                      Edit
+                      {t('Edit')}
                     </button>
                     <button
                       type="button"
                       className="danger"
-                      onClick={() => confirm(`Delete ${d.code}?`) && deleteMutation.mutate(d.id).catch(() => undefined)}
+                      onClick={() => confirm(t('Delete {code}?', { code: d.code })) && deleteMutation.mutate(d.id).catch(() => undefined)}
                     >
-                      Delete
+                      {t('Delete')}
                     </button>
                   </td>
                 </tr>
@@ -218,8 +219,9 @@ export function DiscountsPage({ store, token, notify }: PageProps) {
             })}
           </tbody>
         </table>
-        {query.data.length === 0 ? (
-          <div className="empty">No discount codes yet. Create one to offer customers a percentage or fixed amount off.</div>
+        {query.data.length === 0 && query.isLoading ? <div className="empty">{t('Loading...')}</div> : null}
+        {query.data.length === 0 && !query.isLoading ? (
+          <div className="empty">{t('No discount codes yet. Create one to offer customers a percentage or fixed amount off.')}</div>
         ) : null}
       </div>
     </section>

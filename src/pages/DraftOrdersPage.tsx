@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { t } from '../lib/i18n'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate, formatMoney } from '../lib/format'
 import type { Order, PageProps, Product } from '../lib/types'
@@ -55,7 +56,7 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
       }),
     {
       onSuccess: async (draft) => {
-        notify(`Draft saved. Total ${formatMoney(draft.total, store.currency)}`)
+        notify(t('Draft saved. Total {total}', { total: formatMoney(draft.total, store.currency) }))
         setForm(null)
         setEditingId(null)
         await draftsQuery.refetch()
@@ -67,7 +68,7 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
     ({ id, markPaid }) => apiRequest(`${base}/${id}/complete`, { method: 'POST', token, body: JSON.stringify({ markPaid }) }),
     {
       onSuccess: async () => {
-        notify('Order created')
+        notify(t('Order created'))
         await draftsQuery.refetch()
         await productsQuery.refetch()
       },
@@ -78,7 +79,7 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
     (id) => apiRequest(`${base}/${id}`, { method: 'DELETE', token }),
     {
       onSuccess: async () => {
-        notify('Draft deleted')
+        notify(t('Draft deleted'))
         await draftsQuery.refetch()
       },
       onError: notify,
@@ -111,7 +112,7 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
   return (
     <section className="page">
       <div className="page-header">
-        <h2>Draft orders</h2>
+        <h2>{t('Draft orders')}</h2>
         <button
           type="button"
           onClick={() => {
@@ -119,7 +120,7 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
             setForm(emptyForm)
           }}
         >
-          Create order
+          {t('Create order')}
         </button>
       </div>
 
@@ -131,18 +132,18 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
             saveMutation.mutate(form).catch(() => undefined)
           }}
         >
-          <h3 className="card-title">{editingId ? 'Edit draft order' : 'New draft order'}</h3>
+          <h3 className="card-title">{editingId ? t('Edit draft order') : t('New draft order')}</h3>
           <div className="inline-form">
-            <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Add a product">
-              <option value="">Add a product…</option>
+            <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label={t('Add a product')}>
+              <option value="">{t('Add a product…')}</option>
               {variants.map((v) => (
                 <option key={v.id} value={v.id}>
-                  {v.label} · {formatMoney(v.price, store.currency)} ({v.stock} in stock)
+                  {v.label} · {formatMoney(v.price, store.currency)} ({t('{count} in stock', { count: v.stock })})
                 </option>
               ))}
             </select>
             <button type="button" className="secondary" disabled={!pick} onClick={addLine}>
-              Add
+              {t('Add')}
             </button>
           </div>
           {form.lines.length > 0 ? (
@@ -152,14 +153,14 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
                   const v = byId.get(line.variantId)
                   return (
                     <tr key={line.variantId}>
-                      <td>{v?.label ?? 'Unknown product'}</td>
+                      <td>{v?.label ?? t('Unknown product')}</td>
                       <td>{v ? formatMoney(v.price, store.currency) : '-'}</td>
                       <td>
                         <input
                           type="number"
                           min={1}
                           value={line.quantity}
-                          aria-label="Quantity"
+                          aria-label={t('Quantity')}
                           onChange={(e) =>
                             setForm({
                               ...form,
@@ -170,7 +171,7 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
                       </td>
                       <td className="row-actions">
                         <button type="button" className="danger" onClick={() => setForm({ ...form, lines: form.lines.filter((l) => l !== line) })}>
-                          Remove
+                          {t('Remove')}
                         </button>
                       </td>
                     </tr>
@@ -179,34 +180,34 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
               </tbody>
             </table>
           ) : (
-            <span className="muted">No products added yet.</span>
+            <span className="muted">{t('No products added yet.')}</span>
           )}
           <div className="two-col">
             <label>
-              Customer email
+              {t('Customer email')}
               <input type="email" value={form.guestEmail} onChange={(e) => setForm({ ...form, guestEmail: e.target.value })} />
             </label>
             <label>
-              Customer name
+              {t('Customer name')}
               <input value={form.guestName} onChange={(e) => setForm({ ...form, guestName: e.target.value })} />
             </label>
             <label>
-              Discount code
+              {t('Discount code')}
               <input value={form.discountCode} onChange={(e) => setForm({ ...form, discountCode: e.target.value })} />
             </label>
             <label>
-              Note
+              {t('Note')}
               <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
             </label>
           </div>
           <div className="actions">
-            <span className="muted">Subtotal before discount: {formatMoney(estimate, store.currency)}</span>
+            <span className="muted">{t('Subtotal before discount: {amount}', { amount: formatMoney(estimate, store.currency) })}</span>
             <div className="actions">
               <button type="button" className="secondary" onClick={() => setForm(null)}>
-                Cancel
+                {t('Cancel')}
               </button>
               <button type="submit" disabled={saveMutation.isPending || form.lines.length === 0}>
-                Save draft
+                {t('Save draft')}
               </button>
             </div>
           </div>
@@ -218,10 +219,10 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
         <table className="data-table">
           <thead>
             <tr>
-              <th>Draft</th>
-              <th>Customer</th>
-              <th>Items</th>
-              <th>Total</th>
+              <th>{t('Draft|order')}</th>
+              <th>{t('Customer')}</th>
+              <th>{t('Items')}</th>
+              <th>{t('Total')}</th>
               <th />
             </tr>
           </thead>
@@ -232,7 +233,7 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
                   <strong>#{d.id.slice(-6)}</strong>
                   <div className="muted">{formatDate(d.createdAt)}</div>
                 </td>
-                <td>{d.guestName ?? d.guestEmail ?? <span className="muted">No customer</span>}</td>
+                <td>{d.guestName ?? d.guestEmail ?? <span className="muted">{t('No customer')}</span>}</td>
                 <td>{d.items.reduce((n, i) => n + i.quantity, 0)}</td>
                 <td>
                   {formatMoney(d.total, store.currency)}
@@ -240,14 +241,14 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
                 </td>
                 <td className="row-actions">
                   <button type="button" className="secondary" onClick={() => edit(d)}>
-                    Edit
+                    {t('Edit')}
                   </button>
                   <button
                     type="button"
                     disabled={completeMutation.isPending}
                     onClick={() => completeMutation.mutate({ id: d.id, markPaid: false }).catch(() => undefined)}
                   >
-                    Create order
+                    {t('Create order')}
                   </button>
                   <button
                     type="button"
@@ -255,21 +256,22 @@ export function DraftOrdersPage({ store, token, notify }: PageProps) {
                     disabled={completeMutation.isPending}
                     onClick={() => completeMutation.mutate({ id: d.id, markPaid: true }).catch(() => undefined)}
                   >
-                    Mark as paid
+                    {t('Mark as paid')}
                   </button>
                   <button
                     type="button"
                     className="danger"
-                    onClick={() => confirm('Delete this draft?') && deleteMutation.mutate(d.id).catch(() => undefined)}
+                    onClick={() => confirm(t('Delete this draft?')) && deleteMutation.mutate(d.id).catch(() => undefined)}
                   >
-                    Delete
+                    {t('Delete')}
                   </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        {draftsQuery.data.length === 0 ? <div className="empty">No draft orders. Create one to take an order by phone or chat.</div> : null}
+        {draftsQuery.data.length === 0 && draftsQuery.isLoading ? <div className="empty">{t('Loading...')}</div> : null}
+        {draftsQuery.data.length === 0 && !draftsQuery.isLoading ? <div className="empty">{t('No draft orders. Create one to take an order by phone or chat.')}</div> : null}
       </div>
     </section>
   )
