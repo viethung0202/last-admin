@@ -18,7 +18,7 @@ URLs look like `/store/<store-slug>#/<tab>`, so production hosting needs an SPA 
 - Products with options/variants/images/SEO, collections, product **metafields** (Settings → Custom data)
 - Customers with **B2B** terms (company, tax code, wholesale %); wholesale minimum order in Settings
 - Online Store: page builder (drag sections, palette/font, mobile/tablet/desktop preview, draft/publish/history), "Generate your home page with AI",
-  per-section AI ("Rewrite with AI" on a selected Hero/Banner/Rich text/Image with text, "Create a section with AI"), and Theme settings
+  nested blocks ("Multicolumn" holding Cards / Rich text / Announcement banners, via Puck slots), per-section AI ("Rewrite with AI" on a selected Hero/Banner/Rich text/Image with text, "Create a section with AI"), and Theme settings
   (logo, announcement bar, menu collections, header/footer colours, accent colour, footer contact + social links)
 - Settings: store, domains, staff, payments (COD/VNPAY), shipping (flat/GHN)
 - Platform admin (stores, merchants, templates, VNPAY credentials) for emails in `PLATFORM_ADMIN_EMAILS`

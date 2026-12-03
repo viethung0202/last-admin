@@ -4,6 +4,8 @@
 // Section registry for the page builder. Admin feeds it to Puck (fields = editor form,
 // render = canvas preview); the storefront renders published JSON with renderPage()
 // and never loads Puck. Page JSON = { root: { props }, content: [{ type, props }] }.
+// Nested blocks: a 'slot' field holds child sections ({ type, props }[]) inside a prop, e.g. Columns.items.
+import { Fragment } from 'react'
 import type { ReactNode } from 'react'
 import './sections.css'
 
@@ -29,6 +31,7 @@ export type Field =
   | { type: 'text' | 'textarea'; label: string }
   | { type: 'number'; label: string; min?: number; max?: number }
   | { type: 'select' | 'radio'; label: string; options: Option[] }
+  | { type: 'slot'; label: string; allow: string[] }
 
 export type SectionDef = {
   label: string
@@ -37,10 +40,15 @@ export type SectionDef = {
   render: (props: any) => ReactNode
 }
 
+type SectionData = { type: string; props: Record<string, unknown> & { id?: string } }
 export type PageData = {
   root: { props: Record<string, unknown> }
-  content: Array<{ type: string; props: Record<string, unknown> & { id?: string } }>
+  content: SectionData[]
 }
+
+// What may go inside a Columns block (no Columns in Columns: one level of nesting is enough).
+// Keep in sync with NESTED_TYPES in backend/src/page/page.service.ts.
+export const NESTED_TYPES = ['Card', 'RichText', 'Banner']
 
 // Only http(s) images and same-site / http(s) / mailto links ever reach the DOM.
 const safeSrc = (url: unknown) => (typeof url === 'string' && /^https?:\/\//i.test(url) ? url : undefined)
@@ -230,6 +238,55 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       },
     },
 
+    // Nested blocks (Shopify "theme blocks"): a grid whose cells are other blocks.
+    // In Puck p.items is a drop zone component; renderPage passes an equivalent one.
+    Columns: {
+      label: 'Multicolumn',
+      fields: {
+        heading: { type: 'text', label: 'Heading' },
+        columns: { type: 'radio', label: 'Columns', options: [2, 3, 4].map((n) => ({ label: String(n), value: n })) },
+        items: { type: 'slot', label: 'Blocks', allow: NESTED_TYPES },
+      },
+      defaultProps: {
+        heading: 'Why shop with us',
+        columns: 3,
+        items: [
+          { type: 'Card', props: { title: 'Free shipping', text: 'On every order over 500.000₫.' } },
+          { type: 'Card', props: { title: 'Easy returns', text: 'Change your mind within 7 days.' } },
+          { type: 'Card', props: { title: 'Made with care', text: 'Small batches, checked by hand.' } },
+        ],
+      },
+      render: (p) => {
+        const Items = p.items
+        return (
+          <section className="sec-block sec-cols">
+            {p.heading ? <h2>{p.heading}</h2> : null}
+            <Items className={`sec-cols-grid cols-${p.columns}`} />
+          </section>
+        )
+      },
+    },
+
+    Card: {
+      label: 'Card',
+      fields: {
+        imageUrl: { type: 'text', label: 'Image URL' },
+        title: { type: 'text', label: 'Heading' },
+        text: { type: 'textarea', label: 'Text' },
+        buttonLabel: { type: 'text', label: 'Button label' },
+        buttonLink: { type: 'text', label: 'Button link' },
+      },
+      defaultProps: { imageUrl: '', title: 'Card heading', text: 'A short line about this.', buttonLabel: '', buttonLink: '' },
+      render: (p) => (
+        <div className="sec-card-block">
+          {safeSrc(p.imageUrl) ? <img src={safeSrc(p.imageUrl)} alt={p.title ?? ''} /> : null}
+          {p.title ? <h3>{p.title}</h3> : null}
+          {paragraphs(p.text)}
+          <Button label={p.buttonLabel} href={p.buttonLink} />
+        </div>
+      ),
+    },
+
     Spacer: {
       label: 'Spacer',
       fields: { size: { type: 'radio', label: 'Size', options: opts('small', 'medium', 'large') } },
@@ -270,13 +327,29 @@ export function accentVars(hex?: unknown): Record<string, string> | undefined {
 }
 
 // Storefront renderer: unknown section types (e.g. from a newer admin) are skipped.
+// Slot props (child sections) become a component like Puck's, so render functions work in both.
+function renderSection(section: SectionData, sections: Record<string, SectionDef>): ReactNode {
+  const def = sections[section.type]
+  if (!def) return null
+  const props: Record<string, unknown> = { ...def.defaultProps, ...section.props }
+  for (const [name, field] of Object.entries(def.fields)) {
+    if (field.type !== 'slot') continue
+    const children = Array.isArray(props[name]) ? (props[name] as SectionData[]) : []
+    props[name] = ({ className }: { className?: string }) => (
+      <div className={className}>
+        {children.map((child, i) => (
+          <Fragment key={child.props?.id ?? i}>{renderSection(child, sections)}</Fragment>
+        ))}
+      </div>
+    )
+  }
+  return def.render(props)
+}
+
 export function renderPage(data: PageData, sections: Record<string, SectionDef>) {
   return pageRoot.render({
     ...data.root?.props,
-    children: data.content.map((section, i) => {
-      const def = sections[section.type]
-      return def ? <div key={section.props.id ?? i}>{def.render({ ...def.defaultProps, ...section.props })}</div> : null
-    }),
+    children: data.content.map((section, i) => <div key={section.props.id ?? i}>{renderSection(section, sections)}</div>),
   })
 }
 

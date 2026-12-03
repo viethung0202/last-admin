@@ -16,6 +16,8 @@ const KINDS: Record<string, { label: string; hint: (brief: string) => string; fr
   Hero: { label: 'Hero banner', hint: (b) => b, from: ['Hero'] },
   Banner: { label: 'Announcement banner', hint: (b) => `${b}. Có banner khuyến mãi "${b.replace(/"/g, '').slice(0, 70)}"`, from: ['Banner'] },
   RichText: { label: 'Rich text', hint: (b) => `${b}. Có phần câu chuyện thương hiệu.`, from: ['RichText', 'ImageWithText'] },
+  // a card inside Columns: rewritten only (new cards are added by dropping into a Columns block)
+  Card: { label: 'Card', hint: (b) => `${b}. Có phần câu chuyện thương hiệu.`, from: ['ImageWithText', 'RichText'] },
   ImageWithText: { label: 'Image with text', hint: (b) => `${b}. Có phần câu chuyện thương hiệu.`, from: ['ImageWithText', 'RichText'] },
 }
 
@@ -23,6 +25,7 @@ const KINDS: Record<string, { label: string; hint: (brief: string) => string; fr
 function adapt(type: string, section: { type: string; props: Props }): Props {
   const p = section.props
   if (type === section.type) return p
+  if (type === 'Card') return { title: p.title ?? p.heading, text: p.text }
   return type === 'ImageWithText' ? { title: p.heading, text: p.text } : { heading: p.title, text: p.text }
 }
 
@@ -90,7 +93,7 @@ export function AiSectionPanel({ slug, token, notify }: { slug: string; token: s
       <strong>{selected ? t('Rewrite with AI') : t('Create a section with AI')}</strong>
       {selected ? null : (
         <select value={newType} onChange={(e) => setNewType(e.target.value)} aria-label={t('Section type')}>
-          {Object.entries(KINDS).map(([k, kind]) => (
+          {Object.entries(KINDS).filter(([k]) => k !== 'Card').map(([k, kind]) => (
             <option key={k} value={k}>
               {t(kind.label)}
             </option>
