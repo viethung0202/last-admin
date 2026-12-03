@@ -12,9 +12,34 @@ function priceRange(product: Product, currency: string) {
   return min === max ? formatMoney(min, currency) : `${formatMoney(min, currency)} – ${formatMoney(max, currency)}`
 }
 
+type Sort = 'newest' | 'oldest' | 'name' | 'price-asc' | 'price-desc' | 'stock-asc' | 'stock-desc'
+
+const minPrice = (p: Product) => Math.min(...p.variants.map((v) => Number(v.price)))
+const totalStock = (p: Product) => p.variants.reduce((sum, v) => sum + v.stock, 0)
+const COMPARE: Record<Sort, (a: Product, b: Product) => number> = {
+  newest: (a, b) => b.createdAt.localeCompare(a.createdAt),
+  oldest: (a, b) => a.createdAt.localeCompare(b.createdAt),
+  name: (a, b) => a.name.localeCompare(b.name, 'vi'),
+  'price-asc': (a, b) => minPrice(a) - minPrice(b),
+  'price-desc': (a, b) => minPrice(b) - minPrice(a),
+  'stock-asc': (a, b) => totalStock(a) - totalStock(b),
+  'stock-desc': (a, b) => totalStock(b) - totalStock(a),
+}
+
+// only values some product actually uses, so no filter option leads to an empty list
+function uniqueBy<T extends { slug: string; name: string }>(items: T[]) {
+  return [...new Map(items.map((i) => [i.slug, i])).values()].sort((a, b) =>
+    a.name.localeCompare(b.name, 'vi'),
+  )
+}
+
 export function ProductsPage({ store, token }: PageProps) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'ALL' | ProductStatus>('ALL')
+  const [category, setCategory] = useState('')
+  const [collection, setCollection] = useState('')
+  const [stockFilter, setStockFilter] = useState<'' | 'in' | 'out'>('')
+  const [sort, setSort] = useState<Sort>('newest')
 
   const productsQuery = useQuery<Product[]>(
     ['products', store.slug],
@@ -22,11 +47,19 @@ export function ProductsPage({ store, token }: PageProps) {
     { initialData: [] },
   )
 
-  const filtered = productsQuery.data.filter(
-    (product) =>
-      product.name.toLowerCase().includes(search.trim().toLowerCase()) &&
-      (statusFilter === 'ALL' || product.status === statusFilter),
-  )
+  const products = productsQuery.data
+  const categories = uniqueBy(products.flatMap((p) => (p.category ? [p.category] : [])))
+  const collections = uniqueBy(products.flatMap((p) => p.collections.map((c) => c.collection)))
+  const filtered = products
+    .filter(
+      (product) =>
+        product.name.toLowerCase().includes(search.trim().toLowerCase()) &&
+        (statusFilter === 'ALL' || product.status === statusFilter) &&
+        (!category || product.category?.slug === category) &&
+        (!collection || product.collections.some((c) => c.collection.slug === collection)) &&
+        (!stockFilter || (totalStock(product) > 0) === (stockFilter === 'in')),
+    )
+    .sort(COMPARE[sort])
 
   return (
     <section className="page">
@@ -57,6 +90,53 @@ export function ProductsPage({ store, token }: PageProps) {
             ))}
           </div>
         </div>
+        <div className="toolbar">
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            aria-label="Filter by category"
+          >
+            <option value="">All categories</option>
+            {categories.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={collection}
+            onChange={(e) => setCollection(e.target.value)}
+            aria-label="Filter by collection"
+          >
+            <option value="">All collections</option>
+            {collections.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={stockFilter}
+            onChange={(e) => setStockFilter(e.target.value as typeof stockFilter)}
+            aria-label="Filter by stock"
+          >
+            <option value="">Any stock</option>
+            <option value="in">In stock</option>
+            <option value="out">Out of stock</option>
+          </select>
+          <label className="toolbar-sort">
+            Sort
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+              <option value="newest">Newest</option>
+              <option value="oldest">Oldest</option>
+              <option value="name">Name A–Z</option>
+              <option value="price-asc">Price, low to high</option>
+              <option value="price-desc">Price, high to low</option>
+              <option value="stock-asc">Inventory, low to high</option>
+              <option value="stock-desc">Inventory, high to low</option>
+            </select>
+          </label>
+        </div>
         {productsQuery.error ? <div className="notice">{productsQuery.error}</div> : null}
         <table className="data-table">
           <thead>
@@ -71,7 +151,7 @@ export function ProductsPage({ store, token }: PageProps) {
           </thead>
           <tbody>
             {filtered.map((product) => {
-              const stock = product.variants.reduce((sum, v) => sum + v.stock, 0)
+              const stock = totalStock(product)
               const image = product.images[0]
               return (
                 <tr key={product.id} onClick={() => (location.hash = `#/products/${product.id}`)}>

@@ -56,6 +56,7 @@ export type Product = {
   seoTitle: string | null
   seoDescription: string | null
   status: ProductStatus
+  createdAt: string
   category: ProductCategory | null
   collections: Array<{ collection: Collection }>
   images: Array<{ id: string; url: string; alt: string | null; position: number }>

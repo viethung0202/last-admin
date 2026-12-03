@@ -478,6 +478,7 @@ button.fit {
 /* ---- tables ---- */
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   padding: 12px;
@@ -486,6 +487,17 @@ button.fit {
 
 .toolbar input {
   flex: 1;
+}
+
+.toolbar select {
+  width: auto;
+}
+
+.toolbar-sort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .data-table {
