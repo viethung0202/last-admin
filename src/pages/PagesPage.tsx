@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
-import type { AiJob, PageProps, PageSummary, TemplateSummary } from '../lib/types'
+import type { AiJob, PageProps, PageSummary, Store, TemplateSummary } from '../lib/types'
+import { ThemeSettings } from './ThemeSettings'
 import { starterHome } from '../builder/sections'
 import { t } from '../lib/i18n'
 
-export function PagesPage({ store, token, notify }: PageProps) {
+export function PagesPage({ store, token, notify, onStoreUpdated }: PageProps & { onStoreUpdated: (store: Store) => void }) {
   const base = `/stores/${store.slug}/pages`
   const [title, setTitle] = useState('')
   const [templateId, setTemplateId] = useState('')
@@ -202,6 +203,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
           <div className="empty">{t('No pages yet. Customize your home page or add a page like "About us".')}</div>
         ) : null}
       </div>
+      <ThemeSettings {...{ store, token, notify, onStoreUpdated }} />
     </section>
   )
 }

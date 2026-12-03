@@ -250,11 +250,23 @@ export const pageRoot = {
   } satisfies Record<string, Field>,
   defaultProps: { palette: 'default', font: 'sans' },
   render: ({ children, palette, font }: { children?: ReactNode; palette?: unknown; font?: unknown }) => (
-    // only known names reach the class list; anything else falls back to the default look
-    <div className={`sec-page p-${PALETTES.includes(palette as string) ? palette : 'default'} f-${FONTS.includes(font as string) ? font : 'sans'}`}>
-      {children}
-    </div>
+    <div className={`sec-page ${lookClass(palette, font)}`}>{children}</div>
   ),
+}
+
+// only known names reach the class list; anything else falls back to the default look.
+// Also used with .sec-theme on the storefront header/footer so they match the page.
+export function lookClass(palette?: unknown, font?: unknown) {
+  return `p-${PALETTES.includes(palette as string) ? palette : 'default'} f-${FONTS.includes(font as string) ? font : 'sans'}`
+}
+
+// Theme settings accent colour -> the variables read by the .has-accent rule in sections.css.
+// Button text turns dark on light accents so it stays readable.
+export function accentVars(hex?: unknown): Record<string, string> | undefined {
+  if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) return undefined
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const light = 0.299 * r + 0.587 * g + 0.114 * b > 160
+  return { '--theme-accent': hex, '--theme-accent-text': light ? '#121212' : '#fff' }
 }
 
 // Storefront renderer: unknown section types (e.g. from a newer admin) are skipped.

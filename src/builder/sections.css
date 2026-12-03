@@ -1,6 +1,6 @@
 /* SHARED FILE: identical copy in admin/src/builder/ and storefront/src/builder/. */
 /* Page look: root props palette/font set these variables (see pageRoot in sections.tsx). */
-.sec-page {
+.sec-page, .sec-theme {
   --sec-bg: #fff; --sec-text: #121212; --sec-surface: #f3f3f3; --sec-muted: #6b6b6b;
   --sec-btn: #121212; --sec-btn-text: #fff; --sec-accent: #334fb4; --sec-accent-text: #fff;
   --sec-overlay: rgba(0, 0, 0, .35); --sec-light-btn: #fff; --sec-light-btn-text: #121212;
@@ -11,15 +11,15 @@
   box-shadow: 0 0 0 100vmax var(--sec-bg);
   clip-path: inset(0 -100vmax);
 }
-.sec-page.p-floral { --sec-bg: #fff5f7; --sec-text: #2f3b2f; --sec-surface: #f9e1e6; --sec-muted: #7a6a6e; --sec-btn: #4f7d5a; --sec-accent: #d77a91; --sec-overlay: rgba(90, 30, 55, .4); --sec-light-btn: #4f7d5a; --sec-light-btn-text: #fff; }
-.sec-page.p-warm { --sec-bg: #fbf6ef; --sec-text: #3b2a1e; --sec-surface: #efe1cf; --sec-muted: #85705d; --sec-btn: #8a4b2a; --sec-accent: #b8683a; --sec-overlay: rgba(70, 35, 15, .45); --sec-light-btn: #fbf6ef; --sec-light-btn-text: #3b2a1e; }
-.sec-page.p-luxury { --sec-bg: #15130f; --sec-text: #f2ece1; --sec-surface: #262119; --sec-muted: #a99f8d; --sec-btn: #c9a96a; --sec-btn-text: #15130f; --sec-accent: #c9a96a; --sec-accent-text: #15130f; --sec-overlay: rgba(10, 8, 5, .6); --sec-light-btn: #c9a96a; --sec-light-btn-text: #15130f; }
-.sec-page.p-cool { --sec-bg: #f6f9fc; --sec-text: #14273a; --sec-surface: #dde9f3; --sec-muted: #5f7385; --sec-btn: #1f5f8b; --sec-accent: #2f80b8; --sec-overlay: rgba(10, 40, 70, .45); --sec-light-btn: #fff; --sec-light-btn-text: #1f5f8b; }
-.sec-page.p-youthful { --sec-bg: #fffdf6; --sec-text: #1d1d1f; --sec-surface: #ffe8a3; --sec-muted: #6f6a5a; --sec-btn: #ff5a5f; --sec-accent: #7b61ff; --sec-overlay: rgba(70, 20, 110, .35); --sec-light-btn: #ff5a5f; --sec-light-btn-text: #fff; }
-.sec-page.p-bold { --sec-bg: #fff; --sec-text: #0a0a0a; --sec-surface: #ffe14d; --sec-muted: #555; --sec-btn: #0a0a0a; --sec-accent: #e4002b; --sec-overlay: rgba(0, 0, 0, .5); --sec-light-btn: #ffe14d; --sec-light-btn-text: #0a0a0a; }
-.sec-page.f-serif { --sec-heading-font: Georgia, 'Times New Roman', serif; }
+:is(.sec-page, .sec-theme).p-floral { --sec-bg: #fff5f7; --sec-text: #2f3b2f; --sec-surface: #f9e1e6; --sec-muted: #7a6a6e; --sec-btn: #4f7d5a; --sec-accent: #d77a91; --sec-overlay: rgba(90, 30, 55, .4); --sec-light-btn: #4f7d5a; --sec-light-btn-text: #fff; }
+:is(.sec-page, .sec-theme).p-warm { --sec-bg: #fbf6ef; --sec-text: #3b2a1e; --sec-surface: #efe1cf; --sec-muted: #85705d; --sec-btn: #8a4b2a; --sec-accent: #b8683a; --sec-overlay: rgba(70, 35, 15, .45); --sec-light-btn: #fbf6ef; --sec-light-btn-text: #3b2a1e; }
+:is(.sec-page, .sec-theme).p-luxury { --sec-bg: #15130f; --sec-text: #f2ece1; --sec-surface: #262119; --sec-muted: #a99f8d; --sec-btn: #c9a96a; --sec-btn-text: #15130f; --sec-accent: #c9a96a; --sec-accent-text: #15130f; --sec-overlay: rgba(10, 8, 5, .6); --sec-light-btn: #c9a96a; --sec-light-btn-text: #15130f; }
+:is(.sec-page, .sec-theme).p-cool { --sec-bg: #f6f9fc; --sec-text: #14273a; --sec-surface: #dde9f3; --sec-muted: #5f7385; --sec-btn: #1f5f8b; --sec-accent: #2f80b8; --sec-overlay: rgba(10, 40, 70, .45); --sec-light-btn: #fff; --sec-light-btn-text: #1f5f8b; }
+:is(.sec-page, .sec-theme).p-youthful { --sec-bg: #fffdf6; --sec-text: #1d1d1f; --sec-surface: #ffe8a3; --sec-muted: #6f6a5a; --sec-btn: #ff5a5f; --sec-accent: #7b61ff; --sec-overlay: rgba(70, 20, 110, .35); --sec-light-btn: #ff5a5f; --sec-light-btn-text: #fff; }
+:is(.sec-page, .sec-theme).p-bold { --sec-bg: #fff; --sec-text: #0a0a0a; --sec-surface: #ffe14d; --sec-muted: #555; --sec-btn: #0a0a0a; --sec-accent: #e4002b; --sec-overlay: rgba(0, 0, 0, .5); --sec-light-btn: #ffe14d; --sec-light-btn-text: #0a0a0a; }
+:is(.sec-page, .sec-theme).f-serif { --sec-heading-font: Georgia, 'Times New Roman', serif; }
 .sec-page.f-serif .sec-rich, .sec-page.f-serif .sec-iwt-text { font-family: Georgia, 'Times New Roman', serif; }
-.sec-page.f-display { --sec-heading-transform: uppercase; --sec-heading-spacing: 0.04em; }
+:is(.sec-page, .sec-theme).f-display { --sec-heading-transform: uppercase; --sec-heading-spacing: 0.04em; }
 .sec-page h1, .sec-page h2 { font-family: var(--sec-heading-font); text-transform: var(--sec-heading-transform); letter-spacing: var(--sec-heading-spacing); }
 
 .sec-hero {
@@ -143,4 +143,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sec-page *, .sec-hero { animation: none !important; transition: none !important; }
+}
+
+/* Theme settings accent colour: the storefront/editor sets --theme-accent(-text) and .has-accent on a wrapper.
+   Same specificity as the palette rules above but later in the file, so it wins. */
+.has-accent :is(.sec-page, .sec-theme), .sec-theme.has-accent {
+  --sec-btn: var(--theme-accent); --sec-btn-text: var(--theme-accent-text);
+  --sec-accent: var(--theme-accent); --sec-accent-text: var(--theme-accent-text);
 }

@@ -241,7 +241,7 @@ function App() {
                 <PageEditorPage key={param} {...pageProps} />
               </Suspense>
             ) : null}
-            {tab === 'pages' && !param ? <PagesPage {...pageProps} /> : null}
+            {tab === 'pages' && !param ? <PagesPage {...pageProps} onStoreUpdated={upsertStore} /> : null}
             {tab === 'collections' ? <CollectionsPage {...pageProps} /> : null}
             {tab === 'orders' ? <OrdersPage {...pageProps} /> : null}
             {tab === 'customers' ? <CustomersPage {...pageProps} /> : null}

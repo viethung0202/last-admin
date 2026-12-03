@@ -12,6 +12,16 @@ export type Domain = {
   isPrimary: boolean
 }
 
+// Online Store -> Theme settings (validated by StoreService.parseTheme); empty = storefront default
+export type Theme = {
+  logoUrl?: string
+  announcement?: string
+  menu?: string[] // collection slugs; missing = every collection
+  palette?: string // missing = follow the home page
+  accent?: string
+  footer?: { about?: string; phone?: string; email?: string; address?: string; facebook?: string; instagram?: string; tiktok?: string }
+}
+
 export type Store = {
   id: string
   slug: string
@@ -19,6 +29,7 @@ export type Store = {
   currency: string
   shippingFee: string
   b2bMinOrder?: string
+  theme?: Theme | null
   domains: Domain[]
   role: Role
   status?: 'ACTIVE' | 'SUSPENDED'

@@ -6,7 +6,8 @@ import '@puckeditor/core/puck.css'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate, formatMoney } from '../lib/format'
 import type { Collection, PageDetail, PageProps, Product, TemplateDetail } from '../lib/types'
-import { createSections, pageRoot } from '../builder/sections'
+import { accentVars, createSections, pageRoot } from '../builder/sections'
+import { AiSectionPanel } from '../builder/AiSection'
 import { lang, t } from '../lib/i18n'
 import { puckVi } from '../lib/vi/puck'
 
@@ -26,7 +27,8 @@ function translateFields(fields: FieldMap): FieldMap {
   )
 }
 
-function builderConfig(ctx: Parameters<typeof createSections>[0]): Config {
+function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: string): Config {
+  const vars = accentVars(accent)
   const sections = createSections(ctx)
   return {
     components: Object.fromEntries(
@@ -38,7 +40,12 @@ function builderConfig(ctx: Parameters<typeof createSections>[0]): Config {
     root: {
       fields: translateFields(pageRoot.fields),
       defaultProps: pageRoot.defaultProps,
-      render: (props: { children: ReactNode; palette?: string; font?: string }) => <div className="sf-root">{pageRoot.render(props)}</div>,
+      // preview with the Theme settings accent colour, like the storefront
+      render: (props: { children: ReactNode; palette?: string; font?: string }) => (
+        <div className={vars ? 'sf-root has-accent' : 'sf-root'} style={vars}>
+          {pageRoot.render(props)}
+        </div>
+      ),
     },
   } as Config
 }
@@ -65,8 +72,8 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         products: productsQuery.data.filter((p) => p.status === 'ACTIVE' && p.variants.length > 0),
         collections: collectionsQuery.data,
         money: (amount) => formatMoney(amount, store.currency),
-      }),
-    [productsQuery.data, collectionsQuery.data, store.currency],
+      }, store.theme?.accent),
+    [productsQuery.data, collectionsQuery.data, store.currency, store.theme?.accent],
   )
 
   const onPage = (page: PageDetail, message: string) => {
@@ -115,6 +122,14 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         dictionary={puckDictionary}
         height="100%"
         onChange={() => setDirty(true)}
+        overrides={{
+          fields: ({ children }) => (
+            <>
+              <AiSectionPanel slug={store.slug} token={token} notify={notify} />
+              {children}
+            </>
+          ),
+        }}
         renderHeaderActions={({ state }) => (
           <div className="builder-actions">
             <a className="builder-exit" href="#/pages">

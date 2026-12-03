@@ -1052,3 +1052,8 @@ button.fit {
 }
 .b2b-form { margin: 18px 0; }
 .language-select { display: grid; gap: 6px; max-width: 220px; }
+
+/* page editor: AI box above the section fields */
+.ai-section { display: grid; gap: 8px; margin: 12px 16px; padding: 12px; border: 1px solid var(--border, #e3e3e3); border-radius: 8px; background: #f6f4ff; }
+.ai-section textarea, .ai-section select { width: 100%; box-sizing: border-box; }
+.inline-form input[type='color'] { width: 56px; height: 38px; padding: 2px; flex: 0 0 auto; cursor: pointer; }
