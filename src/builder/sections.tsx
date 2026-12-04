@@ -5,7 +5,7 @@
 // render = canvas preview); the storefront renders published JSON with renderPage()
 // and never loads Puck. Page JSON = { root: { props }, content: [{ type, props }] }.
 // Nested blocks: a 'slot' field holds child sections ({ type, props }[]) inside a prop, e.g. Columns.items.
-import { Fragment } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import './sections.css'
 
@@ -24,7 +24,17 @@ export type SectionContext = {
   money: (amount: number | string) => string
   // storefront passes its own ProductCard; admin falls back to the simple card below
   renderProduct?: (product: SectionProduct) => ReactNode
+  // installed third-party apps (GET /stores/:slug/apps); each of their blocks becomes a section type
+  apps?: InstalledApp[]
+  shop?: string
 }
+
+// Third-party app blocks (Shopify "theme app extensions"), declared by the app, validated by
+// backend/src/apps/app-blocks.ts. Page JSON type: App__<app handle>__<block handle>.
+export type AppField = { key: string; label: string; type: 'text' | 'number' | 'select'; options?: string[]; default?: string | number }
+export type AppBlockDef = { handle: string; name: string; url: string; height: number; fields: AppField[] }
+export type InstalledApp = { id: string; handle: string; name: string; developer: string; description: string; blocks: AppBlockDef[] }
+export const appBlockType = (app: string, block: string) => `App__${app}__${block}`
 
 type Option = { label: string; value: string | number }
 export type Field =
@@ -48,7 +58,7 @@ export type PageData = {
 
 // What may go inside a Columns block (no Columns in Columns: one level of nesting is enough).
 // Keep in sync with NESTED_TYPES in backend/src/page/page.service.ts.
-export const NESTED_TYPES = ['Card', 'RichText', 'Banner']
+export const NESTED_TYPES = ['Card', 'RichText', 'Banner'] // + app blocks, see appSections
 
 // Only http(s) images and same-site / http(s) / mailto links ever reach the DOM.
 const safeSrc = (url: unknown) => (typeof url === 'string' && /^https?:\/\//i.test(url) ? url : undefined)
@@ -71,6 +81,59 @@ function Button({ label, href, light }: { label?: string; href?: unknown; light?
   ) : null
 }
 
+// The app's page runs in a sandboxed iframe without allow-same-origin: it cannot touch the shop's
+// DOM, cookies or storage. It gets its settings in the query string and may ask for a height with
+// parent.postMessage({ type: 'hula:resize', height }, '*').
+function AppFrame({ app, block, settings, shop }: { app: string; block: AppBlockDef; settings: Record<string, unknown>; shop?: string }) {
+  const ref = useRef<HTMLIFrameElement>(null)
+  const [height, setHeight] = useState(block.height)
+  useEffect(() => {
+    // the editor renders inside Puck's preview iframe, so listen on the frame's own window
+    const win = ref.current?.ownerDocument.defaultView
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== ref.current?.contentWindow || e.data?.type !== 'hula:resize') return
+      const h = Number(e.data.height)
+      if (h >= 40) setHeight(Math.min(h, 2000))
+    }
+    win?.addEventListener('message', onMessage)
+    return () => win?.removeEventListener('message', onMessage)
+  }, [])
+  const src = safeSrc(block.url)
+  if (!src) return null
+  const url = new URL(src)
+  url.searchParams.set('shop', shop ?? '')
+  url.searchParams.set('block', `${app}/${block.handle}`)
+  for (const f of block.fields) url.searchParams.set(f.key, String(settings[f.key] ?? ''))
+  return (
+    <div className="sec-app">
+      <iframe ref={ref} src={url.toString()} title={block.name} sandbox="allow-scripts allow-forms allow-popups" loading="lazy" style={{ height }} />
+    </div>
+  )
+}
+
+function appSections(ctx: SectionContext): Record<string, SectionDef> {
+  return Object.fromEntries(
+    (ctx.apps ?? []).flatMap((app) =>
+      app.blocks.map((block): [string, SectionDef] => [
+        appBlockType(app.handle, block.handle),
+        {
+          label: `${app.name}: ${block.name}`,
+          fields: Object.fromEntries(
+            block.fields.map((f): [string, Field] => [
+              f.key,
+              f.type === 'select'
+                ? { type: 'select', label: f.label, options: (f.options ?? []).map((o) => ({ label: o, value: o })) }
+                : { type: f.type, label: f.label },
+            ]),
+          ),
+          defaultProps: Object.fromEntries(block.fields.map((f) => [f.key, f.default ?? (f.type === 'select' ? f.options?.[0] : '')])),
+          render: (p) => <AppFrame app={app.handle} block={block} settings={p} shop={ctx.shop} />,
+        },
+      ]),
+    ),
+  )
+}
+
 function SimpleCard({ product, money }: { product: SectionProduct; money: SectionContext['money'] }) {
   const image = product.images[0]
   const price = Math.min(...product.variants.map((v) => Number(v.price)))
@@ -91,6 +154,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
   const card = (p: SectionProduct) =>
     ctx.renderProduct ? <div key={p.id}>{ctx.renderProduct(p)}</div> : <SimpleCard key={p.id} product={p} money={ctx.money} />
 
+  const apps = appSections(ctx)
   return {
     Hero: {
       label: 'Hero banner',
@@ -245,7 +309,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       fields: {
         heading: { type: 'text', label: 'Heading' },
         columns: { type: 'radio', label: 'Columns', options: [2, 3, 4].map((n) => ({ label: String(n), value: n })) },
-        items: { type: 'slot', label: 'Blocks', allow: NESTED_TYPES },
+        items: { type: 'slot', label: 'Blocks', allow: [...NESTED_TYPES, ...Object.keys(apps)] },
       },
       defaultProps: {
         heading: 'Why shop with us',
@@ -293,6 +357,9 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       defaultProps: { size: 'medium' },
       render: (p) => <div className={`sec-spacer s-${p.size}`} aria-hidden />,
     },
+
+    // installed apps' blocks, after the built-in ones in the editor's block list
+    ...apps,
   }
 }
 

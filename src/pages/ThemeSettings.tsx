@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { t } from '../lib/i18n'
+import { UploadButton } from '../lib/upload'
 import type { Collection, PageProps, Store, Theme } from '../lib/types'
 import { PALETTES } from '../builder/sections'
 
@@ -44,7 +45,10 @@ export function ThemeSettings({ store, token, notify, onStoreUpdated }: PageProp
       <div className="two-col">
         <label>
           {t('Logo image URL')}
-          <input value={theme.logoUrl ?? ''} onChange={(e) => set('logoUrl', e.target.value)} placeholder="https://..." />
+          <span className="inline-form">
+            <input value={theme.logoUrl ?? ''} onChange={(e) => set('logoUrl', e.target.value)} placeholder="https://..." />
+            <UploadButton slug={store.slug} token={token} onUploaded={(url) => set('logoUrl', url)} onError={notify} />
+          </span>
         </label>
         <label>
           {t('Announcement bar')}

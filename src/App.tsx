@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { FileEdit, Home, Layers, LayoutTemplate, Percent, Settings, ShoppingCart, Tag, Users } from 'lucide-react'
+import { Blocks, FileEdit, Home, Layers, LayoutTemplate, Percent, Settings, ShoppingCart, Tag, Users } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { apiRequest, useMutation, useQuery } from './lib/api'
 import { readStorage } from './lib/format'
@@ -12,6 +12,7 @@ import { DashboardPage } from './pages/DashboardPage'
 import { DiscountsPage } from './pages/DiscountsPage'
 import { DraftOrdersPage } from './pages/DraftOrdersPage'
 import { OrdersPage } from './pages/OrdersPage'
+import { AppsPage } from './pages/AppsPage'
 import { PagesPage } from './pages/PagesPage'
 import { PlatformPage } from './pages/PlatformPage'
 import { ProductEditorPage } from './pages/ProductEditorPage'
@@ -33,6 +34,7 @@ const NAV = [
   ['customers', 'Customers', Users, false],
   ['discounts', 'Discounts', Percent, false],
   ['pages', 'Online Store', LayoutTemplate, false],
+  ['apps', 'Apps', Blocks, false],
   ['settings', 'Settings', Settings, false],
 ] as const
 
@@ -245,6 +247,7 @@ function App() {
             {tab === 'collections' ? <CollectionsPage {...pageProps} /> : null}
             {tab === 'orders' ? <OrdersPage {...pageProps} /> : null}
             {tab === 'customers' ? <CustomersPage {...pageProps} /> : null}
+            {tab === 'apps' ? <AppsPage {...pageProps} /> : null}
             {tab === 'settings' ? <SettingsPage {...pageProps} onStoreUpdated={upsertStore} /> : null}
           </div>
         )}

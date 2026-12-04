@@ -5,6 +5,7 @@ import { formatDate } from '../lib/format'
 import type { AiJob, PlatformMerchant, PlatformStats, PlatformStore, TemplateSummary, VnpaySettings } from '../lib/types'
 import { starterHome } from '../builder/sections'
 import { t } from '../lib/i18n'
+import { PlatformApps } from './PlatformApps'
 
 type Props = { token: string; notify: (message: string) => void; section?: string }
 
@@ -12,6 +13,7 @@ const SECTIONS = [
   ['stores', t('Stores')],
   ['merchants', t('Merchants')],
   ['templates', t('Templates')],
+  ['apps', t('Apps')],
   ['payments', t('Payments')],
 ] as const
 
@@ -50,6 +52,7 @@ export function PlatformPage({ token, notify, section = 'stores' }: Props) {
       {section === 'stores' ? <Stores token={token} notify={notify} onChange={stats.refetch} /> : null}
       {section === 'merchants' ? <Merchants token={token} /> : null}
       {section === 'templates' ? <Templates token={token} notify={notify} onChange={stats.refetch} /> : null}
+      {section === 'apps' ? <PlatformApps token={token} notify={notify} /> : null}
       {section === 'payments' ? <Payments token={token} notify={notify} /> : null}
     </section>
   )

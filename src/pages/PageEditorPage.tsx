@@ -1,15 +1,17 @@
 import { useMemo, useState } from "react"
 import type { ReactNode } from "react"
-import { Puck } from '@puckeditor/core'
+import { FieldLabel, Puck } from '@puckeditor/core'
 import type { Config, Data } from '@puckeditor/core'
 import '@puckeditor/core/puck.css'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate, formatMoney } from '../lib/format'
 import type { Collection, PageDetail, PageProps, Product, TemplateDetail } from '../lib/types'
+import type { InstalledApp } from '../builder/sections'
 import { accentVars, createSections, pageRoot } from '../builder/sections'
 import { AiSectionPanel } from '../builder/AiSection'
 import { lang, t } from '../lib/i18n'
 import { puckVi } from '../lib/vi/puck'
+import { UploadButton } from '../lib/upload'
 
 const puckDictionary = lang === 'vi' ? puckVi : undefined
 
@@ -21,20 +23,45 @@ const VIEWPORTS = [
 
 // sections.tsx is shared byte-for-byte with the storefront, so its English labels are translated here
 type FieldMap = ReturnType<typeof createSections>[string]['fields']
-function translateFields(fields: FieldMap): FieldMap {
-  return Object.fromEntries(
-    Object.entries(fields).map(([key, f]) => [key, 'options' in f ? { ...f, label: t(f.label), options: f.options.map((o) => ({ ...o, label: t(o.label) })) } : { ...f, label: t(f.label) }]),
-  )
+type Upload = { slug: string; token: string; notify: (message: string) => void }
+
+// image URL fields get an "Upload" button (only inside a store: uploads go to that store's folder)
+function imageField(label: string, up: Upload) {
+  return {
+    type: 'custom',
+    label,
+    render: ({ value, onChange, readOnly }: { value?: string; onChange: (v: string) => void; readOnly?: boolean }) => (
+      <FieldLabel label={label}>
+        <div className="inline-form puck-image-field">
+          <input value={value ?? ''} readOnly={readOnly} onChange={(e) => onChange(e.target.value)} placeholder="https://..." />
+          <UploadButton slug={up.slug} token={up.token} onUploaded={onChange} onError={up.notify} />
+        </div>
+      </FieldLabel>
+    ),
+  }
 }
 
-function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: string): Config {
+function translateFields(fields: FieldMap, up?: Upload): FieldMap {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, f]) => [
+      key,
+      up && key === 'imageUrl'
+        ? imageField(t(f.label), up)
+        : 'options' in f
+          ? { ...f, label: t(f.label), options: f.options.map((o) => ({ ...o, label: t(o.label) })) }
+          : { ...f, label: t(f.label) },
+    ]),
+  ) as FieldMap
+}
+
+function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: string, up?: Upload): Config {
   const vars = accentVars(accent)
   const sections = createSections(ctx)
   return {
     components: Object.fromEntries(
       Object.entries(sections).map(([type, s]) => [
         type,
-        { label: t(s.label), fields: translateFields(s.fields), defaultProps: s.defaultProps, render: s.render },
+        { label: t(s.label), fields: translateFields(s.fields, up), defaultProps: s.defaultProps, render: s.render },
       ]),
     ),
     root: {
@@ -66,14 +93,20 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
     initialData: [],
   })
 
+  // installed third-party apps: their blocks join the block list
+  const appsQuery = useQuery<InstalledApp[]>(['apps', store.slug], () => apiRequest(`/stores/${store.slug}/apps`), { initialData: [] })
+
   const config = useMemo(
     () =>
       builderConfig({
         products: productsQuery.data.filter((p) => p.status === 'ACTIVE' && p.variants.length > 0),
         collections: collectionsQuery.data,
         money: (amount) => formatMoney(amount, store.currency),
-      }, store.theme?.accent),
-    [productsQuery.data, collectionsQuery.data, store.currency, store.theme?.accent],
+        apps: appsQuery.data,
+        shop: store.slug,
+      }, store.theme?.accent, { slug: store.slug, token, notify }),
+    // notify is left out on purpose: a new function each render would remount Puck's config
+    [productsQuery.data, collectionsQuery.data, appsQuery.data, store.currency, store.slug, store.theme?.accent, token],
   )
 
   const onPage = (page: PageDetail, message: string) => {
@@ -106,7 +139,8 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
 
   const page = pageQuery.data
   if (pageQuery.error) return <div className="notice">{pageQuery.error}</div>
-  if (!page) return <div className="empty">{t('Loading editor...')}</div>
+  // wait for the apps too: Puck needs their block types before it reads a page that uses them
+  if (!page || appsQuery.isLoading) return <div className="empty">{t('Loading editor...')}</div>
 
   const busy = saveMutation.isPending || publishMutation.isPending || restoreMutation.isPending
 

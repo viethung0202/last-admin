@@ -47,4 +47,10 @@ export const app: Record<string, string> = {
   'Invalid email or password': 'Email hoặc mật khẩu không đúng',
   'Failed to fetch': 'Không kết nối được máy chủ',
   'name is required': 'Cần nhập tên',
+  Upload: 'Tải ảnh lên',
+  'Uploading…': 'Đang tải…',
+  'Upload failed': 'Tải ảnh lên thất bại',
+  'Choose an image file': 'Hãy chọn một file ảnh',
+  'Image is larger than 10 MB': 'Ảnh lớn hơn 10 MB',
+  'Image upload is not configured (CLOUDINARY_URL)': 'Chưa cấu hình tải ảnh (CLOUDINARY_URL)',
 }

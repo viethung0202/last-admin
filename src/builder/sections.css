@@ -91,6 +91,13 @@
 .sec-spacer.s-medium { height: 40px; }
 .sec-spacer.s-large { height: 80px; }
 
+/* Third-party app blocks: sandboxed iframe, height from the app (postMessage) */
+.sec-app { max-width: 1200px; margin: 0 auto; padding: 16px 24px; box-sizing: border-box; }
+.sec-app iframe { display: block; width: 100%; border: 0; }
+/* page editor (.sf-root): clicks select the block instead of going into the app */
+.sf-root .sec-app iframe { pointer-events: none; }
+.sec-cols-grid .sec-app { padding: 0; }
+
 /* Columns (nested blocks) */
 .sec-cols-grid { display: grid; gap: 24px; align-items: start; }
 .sec-cols-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatMoney } from '../lib/format'
 import { t } from '../lib/i18n'
+import { UploadButton } from '../lib/upload'
 import type { Collection, MetafieldDefinition, PageProps, Product, ProductCategory, ProductStatus } from '../lib/types'
 
 type Row = {
@@ -329,6 +330,7 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
               >
                 {t('Add image')}
               </button>
+              <UploadButton slug={store.slug} token={token} onUploaded={(url) => set('images', [...form.images, { url, alt: '' }])} onError={notify} />
             </div>
             <span className="muted">{t('The first image is the cover.')}</span>
           </div>

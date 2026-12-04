@@ -20,8 +20,10 @@ URLs look like `/store/<store-slug>#/<tab>`, so production hosting needs an SPA 
 - Online Store: page builder (drag sections, palette/font, mobile/tablet/desktop preview, draft/publish/history), "Generate your home page with AI",
   nested blocks ("Multicolumn" holding Cards / Rich text / Announcement banners, via Puck slots), per-section AI ("Rewrite with AI" on a selected Hero/Banner/Rich text/Image with text, "Create a section with AI"), and Theme settings
   (logo, announcement bar, menu collections, header/footer colours, accent colour, footer contact + social links)
+- Image upload: "Upload" buttons next to product images, the theme logo and every image URL field in the page editor (Cloudinary, signed by the backend)
+- Apps: install third-party apps from the platform catalog; their blocks join the page editor (sandboxed iframes on the storefront)
 - Settings: store, domains, staff, payments (COD/VNPAY), shipping (flat/GHN)
-- Platform admin (stores, merchants, templates, VNPAY credentials) for emails in `PLATFORM_ADMIN_EMAILS`
+- Platform admin (stores, merchants, templates, apps, VNPAY credentials) for emails in `PLATFORM_ADMIN_EMAILS`
 
 ## Languages
 
