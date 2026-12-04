@@ -35,7 +35,7 @@ function currentText(props: Props) {
 }
 
 async function generate(slug: string, token: string, type: string, brief: string) {
-  const job = await apiRequest<AiJob>(`/stores/${slug}/ai/pages`, { method: 'POST', token, body: JSON.stringify({ brief: KINDS[type].hint(brief).slice(0, 2000) }) })
+  const job = await apiRequest<AiJob>(`/stores/${slug}/ai/pages`, { method: 'POST', token, body: JSON.stringify({ brief: KINDS[type].hint(brief).slice(0, 2000), section: type }) })
   for (let i = 0; i < 150; i++) {
     await new Promise((r) => setTimeout(r, 2000))
     const done = await apiRequest<AiJob>(`/stores/${slug}/ai/pages/${job.id}`, { token })

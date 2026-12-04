@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import type { ReactNode } from "react"
+import type { ComponentType, ReactNode } from "react"
 import { FieldLabel, Puck } from '@puckeditor/core'
 import type { Config, Data } from '@puckeditor/core'
 import '@puckeditor/core/puck.css'
@@ -68,11 +68,16 @@ function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: strin
       fields: translateFields(pageRoot.fields),
       defaultProps: pageRoot.defaultProps,
       // preview with the Theme settings accent colour, like the storefront
-      render: (props: { children: ReactNode; palette?: string; font?: string }) => (
-        <div className={vars ? 'sf-root has-accent' : 'sf-root'} style={vars}>
-          {pageRoot.render(props)}
-        </div>
-      ),
+      render: (props: { children: ReactNode; palette?: string; font?: string; puck?: { renderDropZone?: ComponentType<{ zone: string; disallow?: string[] }> } }) => {
+        // cards only make sense inside Multicolumn: the page-level drop zone refuses them (editor only; Puck passes renderDropZone there)
+        const Zone = props.puck?.renderDropZone
+        const children = Zone ? <Zone zone="root:default-zone" disallow={['Card']} /> : props.children
+        return (
+          <div className={vars ? 'sf-root has-accent' : 'sf-root'} style={vars}>
+            {pageRoot.render({ ...props, children })}
+          </div>
+        )
+      },
     },
   } as Config
 }
