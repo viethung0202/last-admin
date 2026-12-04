@@ -9,9 +9,9 @@ const usePuck = createUsePuck()
 const ROOT_ZONE = 'root:default-zone'
 type Props = Record<string, unknown>
 
-// Section-level AI reuses the whole-page job (POST /ai/pages): the brief gets the phrase the model was
-// trained to answer with that section type, and we keep only that section from the generated page.
-// ponytail: costs a full page generation per section; add a /generate-section endpoint if that gets slow.
+// Section-level AI: a job with `section` (POST /ai/pages) makes the AI service write just that one section
+// (/generate-section, a few seconds; own daily quota AI_SECTION_DAILY_LIMIT). The hint adds the phrase the model
+// was trained to answer with that section type, which still improves its copy.
 const KINDS: Record<string, { label: string; hint: (brief: string) => string; from: string[] }> = {
   Hero: { label: 'Hero banner', hint: (b) => b, from: ['Hero'] },
   Banner: { label: 'Announcement banner', hint: (b) => `${b}. Có banner khuyến mãi "${b.replace(/"/g, '').slice(0, 70)}"`, from: ['Banner'] },
