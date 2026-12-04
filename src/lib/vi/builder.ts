@@ -75,4 +75,12 @@ export const builder: Record<string, string> = {
   'Product information shows here on product pages (use it in the product page template).': 'Thông tin sản phẩm (ảnh, giá, nút mua) hiện ở đây trên trang sản phẩm (dùng trong template trang sản phẩm).',
   'The collection title, filters and products show here (use it in the collection page template).': 'Tên danh mục, bộ lọc và sản phẩm hiện ở đây (dùng trong template trang danh mục).',
   'You may also like': 'Có thể bạn cũng thích',
+  // demo app block settings (labels declared by the apps)
+  Style: 'Kiểu',
+  'Ends on (YYYY-MM-DD)': 'Kết thúc ngày (YYYY-MM-DD)',
+  'Reviews to show': 'Số đánh giá hiển thị',
+  'Product name (blank = newest)': 'Tên sản phẩm (để trống = mới nhất)',
+  'Opening hours': 'Giờ mở cửa',
+  'Map zoom': 'Độ phóng bản đồ',
+  'Badges (comma separated)': 'Huy hiệu (cách nhau bằng dấu phẩy)',
 }

@@ -100,9 +100,10 @@ function Button({ label, href, light }: { label?: string; href?: unknown; light?
 }
 
 // The app's page runs in a sandboxed iframe without allow-same-origin: it cannot touch the shop's
-// DOM, cookies or storage. It gets its settings in the query string and may ask for a height with
-// parent.postMessage({ type: 'hula:resize', height }, '*').
-function AppFrame({ app, block, settings, shop }: { app: string; block: AppBlockDef; settings: Record<string, unknown>; shop?: string }) {
+// DOM, cookies or storage. It gets its settings in the query string (plus shop, block, and product on
+// product templates) and may ask for a height with parent.postMessage({ type: 'hula:resize', height }, '*').
+// Links may move the shop page only when the shopper clicks one (allow-top-navigation-by-user-activation).
+function AppFrame({ app, block, settings, shop, product }: { app: string; block: AppBlockDef; settings: Record<string, unknown>; shop?: string; product?: string }) {
   const ref = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(block.height)
   useEffect(() => {
@@ -121,10 +122,11 @@ function AppFrame({ app, block, settings, shop }: { app: string; block: AppBlock
   const url = new URL(src)
   url.searchParams.set('shop', shop ?? '')
   url.searchParams.set('block', `${app}/${block.handle}`)
+  if (product) url.searchParams.set('product', product)
   for (const f of block.fields) url.searchParams.set(f.key, String(settings[f.key] ?? ''))
   return (
     <div className="sec-app">
-      <iframe ref={ref} src={url.toString()} title={block.name} sandbox="allow-scripts allow-forms allow-popups" loading="lazy" style={{ height }} />
+      <iframe ref={ref} src={url.toString()} title={block.name} sandbox="allow-scripts allow-forms allow-popups allow-top-navigation-by-user-activation" loading="lazy" style={{ height }} />
     </div>
   )
 }
@@ -145,7 +147,7 @@ function appSections(ctx: SectionContext): Record<string, SectionDef> {
             ]),
           ),
           defaultProps: Object.fromEntries(block.fields.map((f) => [f.key, f.default ?? (f.type === 'select' ? f.options?.[0] : '')])),
-          render: (p) => <AppFrame app={app.handle} block={block} settings={p} shop={ctx.shop} />,
+          render: (p) => <AppFrame app={app.handle} block={block} settings={p} shop={ctx.shop} product={ctx.current?.product?.id} />,
         },
       ]),
     ),

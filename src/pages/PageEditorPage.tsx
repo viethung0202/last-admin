@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import type { ComponentType, ReactNode } from "react"
-import { FieldLabel, Puck } from '@puckeditor/core'
+import { blocksPlugin, FieldLabel, outlinePlugin, Puck } from '@puckeditor/core'
+import { LayoutGrid, ListTree } from 'lucide-react'
 import type { Config, Data } from '@puckeditor/core'
 import '@puckeditor/core/puck.css'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
@@ -15,6 +16,11 @@ import { puckVi } from '../lib/vi/puck'
 import { UploadButton } from '../lib/upload'
 
 const puckDictionary = lang === 'vi' ? puckVi : undefined
+// same-name plugins replace Puck's defaults: swaps its hammer / layers icons for ones that say what the panel holds
+const PLUGINS = [
+  blocksPlugin({ label: puckDictionary?.['plugin-blocks'] ?? 'Blocks', icon: <LayoutGrid /> }),
+  outlinePlugin({ label: puckDictionary?.['plugin-outline'] ?? 'Outline', icon: <ListTree /> }),
+]
 
 const VIEWPORTS = [
   { width: 390, height: 'auto' as const, label: t('Mobile'), icon: 'Smartphone' as const },
@@ -177,6 +183,7 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         headerTitle={page.title}
         headerPath={page.slug === 'home' ? '/' : `/pages/${page.slug}`}
         viewports={VIEWPORTS}
+        plugins={PLUGINS}
         dictionary={puckDictionary}
         height="100%"
         onChange={() => setDirty(true)}
@@ -258,6 +265,7 @@ export function TemplateEditorPage({ token, notify, id }: { token: string; notif
         headerTitle={tpl.name}
         headerPath="template"
         viewports={VIEWPORTS}
+        plugins={PLUGINS}
         dictionary={puckDictionary}
         height="100%"
         onChange={() => setDirty(true)}
