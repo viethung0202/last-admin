@@ -7,7 +7,8 @@ import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate, formatMoney } from '../lib/format'
 import type { Collection, PageDetail, PageProps, Product, TemplateDetail } from '../lib/types'
 import type { InstalledApp } from '../builder/sections'
-import { accentVars, createSections, pageRoot } from '../builder/sections'
+import { accentVars, createSections, pageRoot, TEMPLATE_SLUGS } from '../builder/sections'
+import type { CustomField, MetaobjectType } from '../builder/sections'
 import { AiSectionPanel } from '../builder/AiSection'
 import { lang, t } from '../lib/i18n'
 import { puckVi } from '../lib/vi/puck'
@@ -100,19 +101,36 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
 
   // installed third-party apps: their blocks join the block list
   const appsQuery = useQuery<InstalledApp[]>(['apps', store.slug], () => apiRequest(`/stores/${store.slug}/apps`), { initialData: [] })
+  // custom data for the Product metafields / Metaobjects blocks
+  const metafieldsQuery = useQuery<CustomField[]>(['metafields', store.slug], () => apiRequest(`/stores/${store.slug}/metafields`), { initialData: [] })
+  const collectionFieldsQuery = useQuery<CustomField[]>(['metafields', store.slug, 'COLLECTION'], () => apiRequest(`/stores/${store.slug}/metafields?owner=COLLECTION`), { initialData: [] })
+  const metaobjectsQuery = useQuery<MetaobjectType[]>(['metaobjects', store.slug], () => apiRequest(`/stores/${store.slug}/metaobjects`), { initialData: [] })
 
+  // product / collection templates preview with a sample: the first active product / a collection that has products
+  const slug = pageQuery.data?.slug
   const config = useMemo(
-    () =>
-      builderConfig({
-        products: productsQuery.data.filter((p) => p.status === 'ACTIVE' && p.variants.length > 0),
+    () => {
+      const products = productsQuery.data.filter((p) => p.status === 'ACTIVE' && p.variants.length > 0)
+      const current =
+        slug === TEMPLATE_SLUGS.product ? { product: products[0] }
+        : slug === TEMPLATE_SLUGS.collection ? { collection: collectionsQuery.data.find((c) => products.some((p) => p.collections.some((x) => x.collection.id === c.id))) ?? collectionsQuery.data[0] }
+        : undefined
+      return builderConfig({
+        products,
+        current,
         collections: collectionsQuery.data,
         money: (amount) => formatMoney(amount, store.currency),
         apps: appsQuery.data,
         shop: store.slug,
         t,
-      }, store.theme?.accent, { slug: store.slug, token, notify }),
+        metafields: metafieldsQuery.data,
+        collectionMetafields: collectionFieldsQuery.data,
+        metaobjects: metaobjectsQuery.data,
+        editor: true,
+      }, store.theme?.accent, { slug: store.slug, token, notify })
+    },
     // notify is left out on purpose: a new function each render would remount Puck's config
-    [productsQuery.data, collectionsQuery.data, appsQuery.data, store.currency, store.slug, store.theme?.accent, token],
+    [slug, productsQuery.data, collectionsQuery.data, appsQuery.data, metafieldsQuery.data, collectionFieldsQuery.data, metaobjectsQuery.data, store.currency, store.slug, store.theme?.accent, token],
   )
 
   const onPage = (page: PageDetail, message: string) => {

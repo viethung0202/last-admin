@@ -4,6 +4,7 @@ import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatMoney } from '../lib/format'
 import { t } from '../lib/i18n'
 import { UploadButton } from '../lib/upload'
+import { CustomFieldInput } from '../components/CustomFieldInput'
 import type { Collection, MetafieldDefinition, PageProps, Product, ProductCategory, ProductStatus } from '../lib/types'
 
 type Row = {
@@ -465,26 +466,17 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
           {fieldsQuery.data.length > 0 ? (
             <div className="panel form-grid">
               <h3 className="card-title">{t('Metafields')}</h3>
-              {fieldsQuery.data.map((field) => {
-                const value = form.metafields[field.key]
-                const setValue = (v: string | boolean) => set('metafields', { ...form.metafields, [field.key]: v })
-                return field.type === 'BOOLEAN' ? (
-                  <label className="check-row" key={field.id}>
-                    <input type="checkbox" checked={value === true} onChange={(e) => setValue(e.target.checked)} />
-                    <span>{field.name}</span>
-                  </label>
-                ) : (
-                  <label key={field.id}>
-                    {field.name}
-                    <input
-                      type={field.type === 'NUMBER' ? 'number' : field.type === 'DATE' ? 'date' : 'text'}
-                      step="any"
-                      value={value === undefined || value === null ? '' : String(value)}
-                      onChange={(e) => setValue(e.target.value)}
-                    />
-                  </label>
-                )
-              })}
+              {fieldsQuery.data.map((field) => (
+                <CustomFieldInput
+                  key={field.id}
+                  field={field}
+                  value={form.metafields[field.key]}
+                  onChange={(v) => set('metafields', { ...form.metafields, [field.key]: v })}
+                  slug={store.slug}
+                  token={token}
+                  notify={notify}
+                />
+              ))}
             </div>
           ) : null}
 

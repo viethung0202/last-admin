@@ -49,6 +49,7 @@ export type Collection = {
   name: string
   slug: string
   _count?: { products: number }
+  metafields?: MetafieldValues
 }
 
 export type ProductStatus = 'DRAFT' | 'ACTIVE'
@@ -81,9 +82,20 @@ export type Product = {
   metafields?: Record<string, string | number | boolean>
 }
 
-export type MetafieldType = 'TEXT' | 'NUMBER' | 'BOOLEAN' | 'DATE'
+export type MetafieldType = 'TEXT' | 'NUMBER' | 'BOOLEAN' | 'DATE' | 'IMAGE' | 'METAOBJECT'
+export type MetafieldOwner = 'PRODUCT' | 'COLLECTION' | 'CUSTOMER'
+export type MetafieldValues = Record<string, string | number | boolean>
 
-export type MetafieldDefinition = { id: string; key: string; name: string; type: MetafieldType }
+export type MetafieldDefinition = { id: string; key: string; name: string; type: MetafieldType; owner: MetafieldOwner; refType?: string | null }
+
+// Settings -> Custom data -> Metaobjects: a content type and its entries
+export type MetaobjectDefinition = {
+  id: string
+  type: string
+  name: string
+  fields: Array<{ key: string; name: string; type: MetafieldType }>
+  entries: Array<{ id: string; values: Record<string, string | number | boolean> }>
+}
 
 export type OrderStatus = 'DRAFT' | 'PENDING' | 'PAID' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
 
@@ -134,6 +146,7 @@ export type Customer = {
   b2bDiscount: string | null
   // set once the shopper made a storefront account (needed for wholesale prices)
   passwordSetAt: string | null
+  metafields?: MetafieldValues
 }
 
 export type Member = {

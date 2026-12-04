@@ -15,8 +15,12 @@ export type SectionProduct = Item & {
   images: Array<{ url: string; alt: string | null }>
   variants: Array<{ price: string; compareAtPrice?: string | null; stock: number }>
   collections: Array<{ collection: { id: string; slug: string } }>
+  metafields?: Record<string, unknown>
 }
-export type SectionCollection = Item & { slug: string }
+export type SectionCollection = Item & { slug: string; metafields?: Record<string, unknown> }
+// custom data (Settings -> Custom data): product metafield definitions and metaobject types with their entries
+export type CustomField = { key: string; name: string; type: string; refType?: string | null }
+export type MetaobjectType = { id: string; type: string; name: string; fields: CustomField[]; entries: Array<{ id: string; values: Record<string, unknown> }> }
 
 export type SectionContext = {
   products: SectionProduct[]
@@ -29,7 +33,19 @@ export type SectionContext = {
   shop?: string
   // each app's translate function for the few UI strings sections render themselves
   t?: (text: string) => string
+  metafields?: CustomField[] // product metafield definitions
+  collectionMetafields?: CustomField[]
+  metaobjects?: MetaobjectType[]
+  // admin canvas: show hints where the storefront would render nothing
+  editor?: boolean
+  // product / collection templates (pages with slug "product" / "collection"): what the shopper is viewing
+  // (the editor previews with a sample), and the storefront's own product / collection view for the Main blocks
+  current?: { product?: SectionProduct; collection?: SectionCollection }
+  renderMain?: () => ReactNode
 }
+
+// pages with these slugs are templates for every product / collection page
+export const TEMPLATE_SLUGS = { product: 'product', collection: 'collection' } as const
 
 // Third-party app blocks (Shopify "theme app extensions"), declared by the app, validated by
 // backend/src/apps/app-blocks.ts. Page JSON type: App__<app handle>__<block handle>.
@@ -136,6 +152,23 @@ function appSections(ctx: SectionContext): Record<string, SectionDef> {
   )
 }
 
+// a metaobject entry's label: its first text field
+export function entryTitle(type: MetaobjectType | undefined, entryId: unknown) {
+  const entry = type?.entries.find((e) => e.id === entryId)
+  const title = type?.fields.find((f) => f.type === 'TEXT')
+  return entry ? String((title && entry.values[title.key]) ?? Object.values(entry.values)[0] ?? '') : ''
+}
+
+// one custom-data value as text (or an image for IMAGE fields, the entry's title for METAOBJECT references)
+function FieldValue({ field, value, t, metaobjects }: { field: CustomField; value: unknown; t: (text: string) => string; metaobjects?: MetaobjectType[] }) {
+  if (field.type === 'METAOBJECT') return <>{entryTitle(metaobjects?.find((m) => m.type === field.refType), value)}</>
+  if (field.type === 'IMAGE') return safeSrc(value) ? <img src={safeSrc(value)} alt={field.name} /> : null
+  if (field.type === 'BOOLEAN') return <>{t(value ? 'Yes' : 'No')}</>
+  if (field.type === 'DATE') return <>{new Date(`${value}T00:00:00`).toLocaleDateString()}</>
+  return <>{String(value)}</>
+}
+const filled = (v: unknown) => v !== undefined && v !== null && v !== ''
+
 function SimpleCard({ product, money }: { product: SectionProduct; money: SectionContext['money'] }) {
   const image = product.images[0]
   const price = Math.min(...product.variants.map((v) => Number(v.price)))
@@ -157,6 +190,30 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
     ctx.renderProduct ? <div key={p.id}>{ctx.renderProduct(p)}</div> : <SimpleCard key={p.id} product={p} money={ctx.money} />
 
   const apps = appSections(ctx)
+  const tr = ctx.t ?? String
+  const hint = (text: string) => (ctx.editor ? <p className="sec-block sec-muted">{tr(text)}</p> : null)
+  const metafields = ctx.metafields ?? []
+  const collectionMetafields = ctx.collectionMetafields ?? []
+  const metaobjects = ctx.metaobjects ?? []
+  // heading + name/value rows of one product's or collection's filled metafields
+  const specs = (title: unknown, defs: CustomField[], which: unknown, values: Record<string, unknown> = {}) => {
+    const rows = defs.filter((f) => (which === 'all' || f.key === which) && filled(values[f.key]))
+    if (rows.length === 0) return hint('No metafield values yet.')
+    return (
+      <section className="sec-block">
+        {title ? <h2>{String(title)}</h2> : null}
+        <dl className="sec-specs">
+          {rows.map((f) => (
+            <div key={f.key}>
+              <dt>{f.name}</dt>
+              <dd><FieldValue field={f} value={values[f.key]} t={tr} metaobjects={metaobjects} /></dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    )
+  }
+  const fieldOptions = (defs: CustomField[]) => [{ label: 'All fields', value: 'all' }, ...defs.map((f) => ({ label: f.name, value: f.key }))]
   return {
     Hero: {
       label: 'Hero banner',
@@ -353,6 +410,120 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       ),
     },
 
+    // Product metafields (Shopify "dynamic source"): one product's custom fields as a spec table
+    ProductMetafields: {
+      label: 'Product metafields',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        product: { type: 'select', label: 'Product', options: [{ label: 'Current product (product template)', value: '' }, ...ctx.products.map((p) => ({ label: p.name, value: p.id }))] },
+        field: { type: 'select', label: 'Field', options: fieldOptions(metafields) },
+      },
+      defaultProps: { title: 'Specifications', product: '', field: 'all' },
+      render: (p) => {
+        const product = p.product ? ctx.products.find((x) => x.id === p.product) : ctx.current?.product
+        return product ? specs(p.title, metafields, p.field, product.metafields) : hint('Choose a product, or use this block in the product page template.')
+      },
+    },
+
+    CollectionMetafields: {
+      label: 'Collection metafields',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        collection: { type: 'select', label: 'Collection', options: [{ label: 'Current collection (collection template)', value: '' }, ...ctx.collections.map((c) => ({ label: c.name, value: c.slug }))] },
+        field: { type: 'select', label: 'Field', options: fieldOptions(collectionMetafields) },
+      },
+      defaultProps: { title: '', collection: '', field: 'all' },
+      render: (p) => {
+        const collection = p.collection ? ctx.collections.find((c) => c.slug === p.collection) : ctx.current?.collection
+        return collection ? specs(p.title, collectionMetafields, p.field, collection.metafields) : hint('Choose a collection, or use this block in the collection page template.')
+      },
+    },
+
+    // Template main blocks: the storefront renders its real product / collection view here
+    // (gallery, variants, add to cart / filters, sort, grid); the editor shows a preview of the sample.
+    ProductMain: {
+      label: 'Product information',
+      fields: {},
+      defaultProps: {},
+      render: () => {
+        if (ctx.renderMain) return ctx.renderMain()
+        const product = ctx.current?.product
+        if (!product) return hint('Product information shows here on product pages (use it in the product page template).')
+        const image = product.images[0]
+        const price = Math.min(...product.variants.map((v) => Number(v.price)))
+        return (
+          <section className="sec-block sec-iwt img-left">
+            <div className="sec-iwt-media">{image ? <img src={safeSrc(image.url)} alt={image.alt ?? product.name} /> : null}</div>
+            <div className="sec-iwt-text">
+              <h2>{product.name}</h2>
+              <p>{Number.isFinite(price) ? ctx.money(price) : ''}</p>
+              <span className="sec-btn">{tr('Add to cart')}</span>
+            </div>
+          </section>
+        )
+      },
+    },
+
+    CollectionMain: {
+      label: 'Collection products',
+      fields: {},
+      defaultProps: {},
+      render: () => {
+        if (ctx.renderMain) return ctx.renderMain()
+        const collection = ctx.current?.collection
+        if (!collection) return hint('The collection title, filters and products show here (use it in the collection page template).')
+        const list = ctx.products.filter((x) => x.collections.some((c) => c.collection.id === collection.id)).slice(0, 8)
+        return (
+          <section className="sec-block">
+            <h2>{collection.name}</h2>
+            <div className="sec-grid cols-4">{list.map(card)}</div>
+          </section>
+        )
+      },
+    },
+
+    // Metaobjects: every entry of one custom content type as a card (images on top, first text as the title)
+    Metaobjects: {
+      label: 'Metaobjects',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        definition: { type: 'select', label: 'Metaobject', options: [{ label: '—', value: '' }, ...metaobjects.map((m) => ({ label: m.name, value: m.type }))] },
+        columns: { type: 'radio', label: 'Columns', options: [1, 2, 3, 4].map((n) => ({ label: String(n), value: n })) },
+        limit: { type: 'number', label: 'Entries to show', min: 1, max: 50 },
+      },
+      defaultProps: { title: '', definition: metaobjects[0]?.type ?? '', columns: 3, limit: 12 },
+      render: (p) => {
+        const def = metaobjects.find((m) => m.type === p.definition)
+        if (!def) return hint('Choose a metaobject (create one in Settings → Custom data).')
+        const entries = def.entries.slice(0, Math.max(1, Math.min(50, Number(p.limit) || 12)))
+        if (entries.length === 0) return hint('This metaobject has no entries yet.')
+        const titleField = def.fields.find((f) => f.type === 'TEXT')
+        return (
+          <section className="sec-block">
+            {p.title ? <h2>{p.title}</h2> : null}
+            <div className={`sec-grid cols-${p.columns}`}>
+              {entries.map((entry) => (
+                <div className="sec-card-block sec-meta" key={entry.id}>
+                  {def.fields.filter((f) => f.type === 'IMAGE' && filled(entry.values[f.key])).map((f) => (
+                    <FieldValue key={f.key} field={f} value={entry.values[f.key]} t={tr} />
+                  ))}
+                  {titleField && filled(entry.values[titleField.key]) ? <h3>{String(entry.values[titleField.key])}</h3> : null}
+                  <dl className="sec-specs">
+                    {def.fields.filter((f) => f !== titleField && f.type !== 'IMAGE' && filled(entry.values[f.key])).map((f) => (
+                      <div key={f.key}>
+                        <dt>{f.name}</dt>
+                        <dd><FieldValue field={f} value={entry.values[f.key]} t={tr} /></dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+            </div>
+          </section>
+        )
+      },
+    },
+
     Spacer: {
       label: 'Spacer',
       fields: { size: { type: 'radio', label: 'Size', options: opts('small', 'medium', 'large') } },
@@ -420,6 +591,22 @@ export function renderPage(data: PageData, sections: Record<string, SectionDef>)
     ...data.root?.props,
     children: data.content.map((section, i) => <div key={section.props.id ?? i}>{renderSection(section, sections)}</div>),
   })
+}
+
+// Starting point when a store customizes its product / collection page template
+export function starterTemplate(kind: keyof typeof TEMPLATE_SLUGS): PageData {
+  const content =
+    kind === 'product'
+      ? [
+          { type: 'ProductMain', props: { id: 'ProductMain-1' } },
+          { type: 'ProductMetafields', props: { id: 'ProductMetafields-1', title: 'Specifications', product: '', field: 'all' } },
+          { type: 'ProductGrid', props: { id: 'ProductGrid-1', title: 'You may also like', collection: 'all', limit: 4, columns: 4 } },
+        ]
+      : [
+          { type: 'CollectionMain', props: { id: 'CollectionMain-1' } },
+          { type: 'CollectionMetafields', props: { id: 'CollectionMetafields-1', title: '', collection: '', field: 'all' } },
+        ]
+  return { root: { props: { ...pageRoot.defaultProps } }, content }
 }
 
 // Default home page offered when a store creates its first home page (props filled

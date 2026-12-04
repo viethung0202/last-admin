@@ -172,3 +172,10 @@
   --sec-btn: var(--theme-accent); --sec-btn-text: var(--theme-accent-text);
   --sec-accent: var(--theme-accent); --sec-accent-text: var(--theme-accent-text);
 }
+
+/* ProductMetafields / Metaobjects blocks */
+.sec-specs { display: grid; margin: 0; border-top: 1px solid color-mix(in srgb, var(--sec-text) 12%, transparent); }
+.sec-specs div { display: grid; grid-template-columns: minmax(100px, 40%) 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--sec-text) 12%, transparent); }
+.sec-specs dt { color: var(--sec-muted); }
+.sec-specs dd { margin: 0; }
+.sec-meta .sec-specs { margin-top: 8px; }

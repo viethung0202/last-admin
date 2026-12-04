@@ -3,7 +3,7 @@ import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
 import type { AiJob, PageProps, PageSummary, Store, TemplateSummary } from '../lib/types'
 import { ThemeSettings } from './ThemeSettings'
-import { starterHome } from '../builder/sections'
+import { starterHome, starterTemplate, TEMPLATE_SLUGS } from '../builder/sections'
 import { t } from '../lib/i18n'
 
 export function PagesPage({ store, token, notify, onStoreUpdated }: PageProps & { onStoreUpdated: (store: Store) => void }) {
@@ -67,11 +67,14 @@ export function PagesPage({ store, token, notify, onStoreUpdated }: PageProps & 
   }, [running])
 
   const hasHome = query.data.some((p) => p.slug === 'home')
+  const hasProduct = query.data.some((p) => p.slug === TEMPLATE_SLUGS.product)
+  const hasCollection = query.data.some((p) => p.slug === TEMPLATE_SLUGS.collection)
 
   return (
     <section className="page">
       <div className="page-header">
         <h2>{t('Pages')}</h2>
+        <div className="row-actions">
         {!hasHome && !query.isLoading ? (
           <button
             type="button"
@@ -81,6 +84,18 @@ export function PagesPage({ store, token, notify, onStoreUpdated }: PageProps & 
             {t('Customize home page')}
           </button>
         ) : null}
+        {/* templates: one page each, used for every product / collection once published */}
+        {!hasProduct && !query.isLoading ? (
+          <button type="button" className="secondary" disabled={createMutation.isPending} onClick={() => createMutation.mutate({ title: t('Product page'), slug: TEMPLATE_SLUGS.product, data: starterTemplate('product') }).catch(() => undefined)}>
+            {t('Customize product page')}
+          </button>
+        ) : null}
+        {!hasCollection && !query.isLoading ? (
+          <button type="button" className="secondary" disabled={createMutation.isPending} onClick={() => createMutation.mutate({ title: t('Collection page'), slug: TEMPLATE_SLUGS.collection, data: starterTemplate('collection') }).catch(() => undefined)}>
+            {t('Customize collection page')}
+          </button>
+        ) : null}
+        </div>
       </div>
       <form
         className="panel inline-form"
@@ -173,7 +188,12 @@ export function PagesPage({ store, token, notify, onStoreUpdated }: PageProps & 
                     <strong>{p.title}</strong>
                   </a>
                 </td>
-                <td className="muted">{p.slug === 'home' ? '/' : `#/pages/${p.slug}`}</td>
+                <td className="muted">
+                  {p.slug === 'home' ? '/'
+                    : p.slug === TEMPLATE_SLUGS.product ? t('Template: every product page')
+                    : p.slug === TEMPLATE_SLUGS.collection ? t('Template: every collection page')
+                    : `#/pages/${p.slug}`}
+                </td>
                 <td>
                   {p.publishedVersion ? (
                     <span className="badge success">{t('Published v{version}', { version: p.publishedVersion.version })}</span>

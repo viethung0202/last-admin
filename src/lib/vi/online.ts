@@ -189,4 +189,11 @@ export const online: Record<string, string> = {
   'No apps registered yet.': 'Chưa đăng ký ứng dụng nào.',
   'Storefront language': 'Ngôn ngữ cửa hàng',
   'No products in this collection yet.': 'Bộ sưu tập này chưa có sản phẩm.',
+  // product / collection templates
+  'Product page': 'Trang sản phẩm',
+  'Collection page': 'Trang danh mục',
+  'Customize product page': 'Tuỳ chỉnh trang sản phẩm',
+  'Customize collection page': 'Tuỳ chỉnh trang danh mục',
+  'Template: every product page': 'Template: mọi trang sản phẩm',
+  'Template: every collection page': 'Template: mọi trang danh mục',
 }

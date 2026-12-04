@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate, formatMoney } from '../lib/format'
 import { t } from '../lib/i18n'
-import type { Customer, Order, PageProps } from '../lib/types'
+import type { Customer, MetafieldDefinition, Order, PageProps } from '../lib/types'
+import { CustomFieldInput } from '../components/CustomFieldInput'
 
 type CustomerDetail = Omit<Customer, 'orderCount' | 'totalSpent' | 'lastOrderAt'> & {
   orders: Order[]
@@ -99,6 +100,7 @@ export function CustomersPage({ store, token, notify }: PageProps) {
               key={detail.id}
               customer={detail}
               base={base}
+              slug={store.slug}
               token={token}
               notify={notify}
               onSaved={() => Promise.all([detailQuery.refetch(), customersQuery.refetch()])}
@@ -128,22 +130,31 @@ export function CustomersPage({ store, token, notify }: PageProps) {
 type B2bProps = {
   customer: CustomerDetail
   base: string
+  slug: string
   token: string
   notify: PageProps['notify']
   onSaved: () => Promise<unknown>
 }
 
 // wholesale terms: company info + a percent off every product, applied at checkout when they sign in
-function B2bForm({ customer, base, token, notify, onSaved }: B2bProps) {
+function B2bForm({ customer, base, slug, token, notify, onSaved }: B2bProps) {
   const initial = () => ({
     companyName: customer.companyName ?? '',
     taxCode: customer.taxCode ?? '',
     b2bDiscount: customer.b2bDiscount ? String(Number(customer.b2bDiscount)) : '',
+    metafields: customer.metafields ?? {},
   })
   const [form, setForm] = useState(initial)
   useEffect(() => setForm(initial()), [customer]) // eslint-disable-line react-hooks/exhaustive-deps
+  // customer metafields (Settings → Custom data → Customers), saved with the B2B terms
+  const defsQuery = useQuery<MetafieldDefinition[]>(['metafields', slug, 'CUSTOMER'], () => apiRequest(`/stores/${slug}/metafields?owner=CUSTOMER`), { initialData: [] })
   const saveMutation = useMutation<typeof form, unknown>(
-    (input) => apiRequest(`${base}/${customer.id}`, { method: 'PATCH', token, body: JSON.stringify({ ...input, b2bDiscount: input.b2bDiscount || null }) }),
+    (input) =>
+      apiRequest(`${base}/${customer.id}`, {
+        method: 'PATCH',
+        token,
+        body: JSON.stringify({ ...input, b2bDiscount: input.b2bDiscount || null, metafields: Object.fromEntries(defsQuery.data.map((d) => [d.key, input.metafields[d.key] ?? null])) }),
+      }),
     {
       onSuccess: async () => {
         notify(t('Customer saved'))
@@ -185,6 +196,18 @@ function B2bForm({ customer, base, token, notify, onSaved }: B2bProps) {
       {form.b2bDiscount && !customer.passwordSetAt ? (
         <small className="notice">{t('This customer has no storefront account yet. The discount applies once they register with {email}.', { email: customer.email })}</small>
       ) : null}
+      {defsQuery.data.length > 0 ? <h3>{t('Metafields')}</h3> : null}
+      {defsQuery.data.map((d) => (
+        <CustomFieldInput
+          key={d.id}
+          field={d}
+          value={form.metafields[d.key]}
+          onChange={(v) => setForm({ ...form, metafields: { ...form.metafields, [d.key]: v } })}
+          slug={slug}
+          token={token}
+          notify={notify}
+        />
+      ))}
       <button type="submit" disabled={saveMutation.isPending}>
         {t('Save')}
       </button>

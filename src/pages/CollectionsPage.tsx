@@ -2,11 +2,14 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { t } from '../lib/i18n'
-import type { Collection, PageProps } from '../lib/types'
+import type { Collection, MetafieldDefinition, MetafieldValues, PageProps } from '../lib/types'
+import { CustomFieldInput } from '../components/CustomFieldInput'
 
 export function CollectionsPage({ store, token, notify }: PageProps) {
   const [name, setName] = useState('')
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
+  // collection metafields (Settings → Custom data → Collections) being edited
+  const [fields, setFields] = useState<{ id: string; values: MetafieldValues } | null>(null)
   const base = `/stores/${store.slug}/collections`
 
   const collectionsQuery = useQuery<Collection[]>(
@@ -31,6 +34,24 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
         )
         setName('')
         setEditing(null)
+        await collectionsQuery.refetch()
+      },
+      onError: notify,
+    },
+  )
+
+  const defsQuery = useQuery<MetafieldDefinition[]>(['metafields', store.slug, 'COLLECTION'], () => apiRequest(`/stores/${store.slug}/metafields?owner=COLLECTION`), { initialData: [] })
+  const fieldsMutation = useMutation<{ id: string; values: MetafieldValues }, Collection>(
+    ({ id, values }) =>
+      apiRequest(`${base}/${id}`, {
+        method: 'PATCH',
+        token,
+        body: JSON.stringify({ metafields: Object.fromEntries(defsQuery.data.map((d) => [d.key, values[d.key] ?? null])) }),
+      }),
+    {
+      onSuccess: async () => {
+        notify(t('Fields saved'))
+        setFields(null)
         await collectionsQuery.refetch()
       },
       onError: notify,
@@ -104,6 +125,11 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
                   >
                     {t('Rename')}
                   </button>
+                  {defsQuery.data.length > 0 ? (
+                    <button type="button" className="secondary" onClick={() => setFields(fields?.id === collection.id ? null : { id: collection.id, values: collection.metafields ?? {} })}>
+                      {t('Fields')}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="danger"
@@ -118,6 +144,30 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
                 </>
               )}
             </div>
+            {fields?.id === collection.id ? (
+              <form
+                className="form-grid collection-fields"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  fieldsMutation.mutate(fields).catch(() => undefined)
+                }}
+              >
+                {defsQuery.data.map((d) => (
+                  <CustomFieldInput
+                    key={d.id}
+                    field={d}
+                    value={fields.values[d.key]}
+                    onChange={(v) => setFields({ ...fields, values: { ...fields.values, [d.key]: v } })}
+                    slug={store.slug}
+                    token={token}
+                    notify={notify}
+                  />
+                ))}
+                <button type="submit" disabled={fieldsMutation.isPending}>
+                  {t('Save')}
+                </button>
+              </form>
+            ) : null}
           </article>
         ))}
         {collectionsQuery.data.length === 0 && collectionsQuery.isLoading ? <div className="empty">{t('Loading...')}</div> : null}
