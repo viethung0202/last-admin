@@ -187,4 +187,6 @@ export const online: Record<string, string> = {
   'Blocks|app': 'Khối',
   'Installs': 'Lượt cài',
   'No apps registered yet.': 'Chưa đăng ký ứng dụng nào.',
+  'Storefront language': 'Ngôn ngữ cửa hàng',
+  'No products in this collection yet.': 'Bộ sưu tập này chưa có sản phẩm.',
 }

@@ -27,6 +27,8 @@ export type SectionContext = {
   // installed third-party apps (GET /stores/:slug/apps); each of their blocks becomes a section type
   apps?: InstalledApp[]
   shop?: string
+  // each app's translate function for the few UI strings sections render themselves
+  t?: (text: string) => string
 }
 
 // Third-party app blocks (Shopify "theme app extensions"), declared by the app, validated by
@@ -255,7 +257,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         return (
           <section className="sec-block">
             {p.title ? <h2>{p.title}</h2> : null}
-            {list.length === 0 ? <p className="sec-muted">No products in this collection yet.</p> : null}
+            {list.length === 0 ? <p className="sec-muted">{(ctx.t ?? String)('No products in this collection yet.')}</p> : null}
             <div className={`sec-grid cols-${p.columns}`}>{list.map(card)}</div>
           </section>
         )
@@ -272,7 +274,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       render: (p) => (
         <section className="sec-block">
           {p.title ? <h2>{p.title}</h2> : null}
-          {ctx.collections.length === 0 ? <p className="sec-muted">No collections yet.</p> : null}
+          {ctx.collections.length === 0 ? <p className="sec-muted">{(ctx.t ?? String)('No collections yet.')}</p> : null}
           <div className={`sec-grid cols-${p.columns}`}>
             {ctx.collections.map((c) => {
               const image = ctx.products.find((x) => x.images[0] && x.collections.some((y) => y.collection.id === c.id))?.images[0]

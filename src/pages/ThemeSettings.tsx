@@ -55,6 +55,13 @@ export function ThemeSettings({ store, token, notify, onStoreUpdated }: PageProp
           <input value={theme.announcement ?? ''} onChange={(e) => set('announcement', e.target.value)} placeholder={t('e.g. Free shipping on orders over 500k')} />
         </label>
         <label>
+          {t('Storefront language')}
+          <select value={theme.language ?? 'vi'} onChange={(e) => set('language', e.target.value === 'en' ? 'en' : undefined)}>
+            <option value="vi">Tiếng Việt</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <label>
           {t('Header & footer colours')}
           <select value={theme.palette ?? ''} onChange={(e) => set('palette', e.target.value || undefined)}>
             <option value="">{t('Same as home page')}</option>

@@ -109,6 +109,7 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         money: (amount) => formatMoney(amount, store.currency),
         apps: appsQuery.data,
         shop: store.slug,
+        t,
       }, store.theme?.accent, { slug: store.slug, token, notify }),
     // notify is left out on purpose: a new function each render would remount Puck's config
     [productsQuery.data, collectionsQuery.data, appsQuery.data, store.currency, store.slug, store.theme?.accent, token],
