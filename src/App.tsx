@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Blocks, FileEdit, Home, Layers, LayoutTemplate, Percent, Settings, ShoppingCart, Tag, Users } from 'lucide-react'
 import type { FormEvent } from 'react'
-import { apiRequest, useMutation, useQuery } from './lib/api'
+import { API_URL, apiRequest, useMutation, useQuery } from './lib/api'
 import { readStorage } from './lib/format'
 import { t } from './lib/i18n'
 import { LanguageSelect } from './components/LanguageSelect'
@@ -130,6 +130,17 @@ function App() {
     if (slugFromPath() !== next.slug) history.replaceState(null, '', storeUrl(next.slug, location.hash || '#/dashboard'))
   }
 
+  // links from the reset-password email and the Google sign-in callback
+  const authLink = /^#\/(reset|google)\/([^/]+)$/.exec(location.hash)
+  function signIn(data: { user: User; token: string }) {
+    setUser(data.user)
+    setToken(data.token)
+    localStorage.setItem('hula.user', JSON.stringify(data.user))
+    localStorage.setItem('hula.token', data.token)
+    setMessage(t('Signed in as {email}', { email: data.user.email }))
+    if (authLink) location.replace('#/dashboard') // drop the one-time code from the address bar and history
+  }
+
   function signOut() {
     setToken('')
     setUser(null)
@@ -202,17 +213,10 @@ function App() {
           </div>
         ) : null}
 
-        {!user || !token ? (
-          <AuthPanel
-            onSignedIn={(data) => {
-              setUser(data.user)
-              setToken(data.token)
-              localStorage.setItem('hula.user', JSON.stringify(data.user))
-              localStorage.setItem('hula.token', data.token)
-              setMessage(t('Signed in as {email}', { email: data.user.email }))
-            }}
-            notify={setMessage}
-          />
+        {authLink ? (
+          <AuthLink key={authLink[2]} kind={authLink[1] as 'reset' | 'google'} code={authLink[2]} onSignedIn={signIn} />
+        ) : !user || !token ? (
+          <AuthPanel onSignedIn={signIn} notify={setMessage} />
         ) : onPlatform ? (
           param === 'templates' && id ? (
             <Suspense fallback={<div className="empty">{t('Loading editor...')}</div>}>
@@ -263,11 +267,13 @@ function AuthPanel({
   onSignedIn: (data: { user: User; token: string }) => void
   notify: (message: string) => void
 }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login')
   const [form, setForm] = useState({ name: '', email: '', password: '' })
+  const [sent, setSent] = useState(false)
+  const google = useQuery<{ enabled: boolean }>(['google'], () => apiRequest('/auth/google/enabled'), { initialData: { enabled: false } })
   const authMutation = useMutation<typeof form, { user: User; token: string }>(
-    (input) => apiRequest(`/auth/${mode}`, { method: 'POST', body: JSON.stringify(input) }),
-    { onSuccess: onSignedIn, onError: notify },
+    (input) => apiRequest(`/auth/${mode}`, { method: 'POST', body: JSON.stringify(mode === 'forgot' ? { email: input.email } : input) }),
+    { onSuccess: (data) => (mode === 'forgot' ? setSent(true) : onSignedIn(data)), onError: notify },
   )
 
   function submit(event: FormEvent) {
@@ -279,7 +285,7 @@ function AuthPanel({
     <section className="panel auth-panel">
       <div>
         <p className="eyebrow">{t('Access')}</p>
-        <h2>{mode === 'login' ? t('Sign in') : t('Create merchant account')}</h2>
+        <h2>{mode === 'login' ? t('Sign in') : mode === 'forgot' ? t('Reset your password') : t('Create merchant account')}</h2>
       </div>
       <LanguageSelect />
       <div className="segmented">
@@ -287,9 +293,10 @@ function AuthPanel({
           <button
             key={value}
             type="button"
-            className={mode === value ? 'selected' : ''}
+            className={mode === value || (mode === 'forgot' && value === 'login') ? 'selected' : ''}
             onClick={() => {
               setMode(value)
+              setSent(false)
               setForm({ name: '', email: '', password: '' })
             }}
           >
@@ -312,18 +319,79 @@ function AuthPanel({
             onChange={(e) => setForm({ ...form, email: e.target.value })}
           />
         </label>
-        <label>
-          {t('Password')}
-          <input
-            type="password"
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-          />
-        </label>
+        {mode === 'forgot' ? null : (
+          <label>
+            {t('Password')}
+            <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          </label>
+        )}
+        {sent ? <p className="muted">{t('If an account uses this email, we sent it a link to choose a new password. Check your inbox.')}</p> : null}
         <button type="submit" disabled={authMutation.isPending}>
-          {authMutation.isPending ? t('Working...') : t('Continue')}
+          {authMutation.isPending ? t('Working...') : mode === 'forgot' ? t('Send reset link') : t('Continue')}
         </button>
+        {mode === 'login' ? (
+          <button type="button" className="text-link" onClick={() => setMode('forgot')}>
+            {t('Forgot password?')}
+          </button>
+        ) : null}
+        {mode === 'forgot' ? (
+          <button type="button" className="text-link" onClick={() => setMode('login')}>
+            {t('Back to sign in')}
+          </button>
+        ) : null}
       </form>
+      {google.data.enabled && mode !== 'forgot' ? (
+        <>
+          <div className="auth-divider">{t('or')}</div>
+          <a className="google-btn" href={`${API_URL}/auth/google/start`}>
+            {t('Continue with Google')}
+          </a>
+        </>
+      ) : null}
+    </section>
+  )
+}
+
+// #/reset/<token> from the email, #/google/<code> back from Google (backend google.controller.ts)
+function AuthLink({ kind, code, onSignedIn }: { kind: 'reset' | 'google'; code: string; onSignedIn: (data: { user: User; token: string }) => void }) {
+  const [error, setError] = useState(code === 'error' ? t('Google sign-in failed. Try again.') : '')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const exchange = (path: string, body: object) => {
+    setBusy(true)
+    apiRequest<{ user: User; token: string }>(path, { method: 'POST', body: JSON.stringify(body) })
+      .then(onSignedIn, (e: Error) => setError(e.message))
+      .finally(() => setBusy(false))
+  }
+  useEffect(() => {
+    if (kind === 'google' && code !== 'error') exchange('/auth/google/exchange', { code })
+  }, [kind, code])
+
+  return (
+    <section className="panel auth-panel">
+      <h2>{kind === 'reset' ? t('Choose a new password') : t('Sign in with Google')}</h2>
+      {kind === 'reset' && !error ? (
+        <form
+          className="form-grid"
+          onSubmit={(e) => {
+            e.preventDefault()
+            exchange('/auth/reset', { token: code, password })
+          }}
+        >
+          <label>
+            {t('New password')}
+            <input type="password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
+          </label>
+          <button type="submit" disabled={busy}>
+            {busy ? t('Working...') : t('Save password')}
+          </button>
+        </form>
+      ) : null}
+      {kind === 'google' && !error ? <p className="muted">{t('Please wait...')}</p> : null}
+      {error ? <p className="notice">{t(error)}</p> : null}
+      <a href="#/dashboard" onClick={() => location.replace('#/dashboard')}>
+        {t('Back to sign in')}
+      </a>
     </section>
   )
 }

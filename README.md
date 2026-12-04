@@ -14,6 +14,7 @@ URLs look like `/store/<store-slug>#/<tab>`, so production hosting needs an SPA 
 
 ## Features
 
+- Sign in: email + password (forgot password → email link `#/reset/:token`), or "Continue with Google" (shown when the API has Google configured; returns via `#/google/:code`)
 - Home dashboard (sales chart, 7/30/90 days, things to do), orders (fulfil, refund), draft orders, discounts
 - Products with options/variants/images/SEO, collections, product **metafields** (Settings → Custom data)
 - Customers with **B2B** terms (company, tax code, wholesale %); wholesale minimum order in Settings
