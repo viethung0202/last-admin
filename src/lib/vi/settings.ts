@@ -20,8 +20,13 @@ export const settings: Record<string, string> = {
   'Make primary': 'Đặt làm chính',
   Remove: 'Gỡ',
   'Add domain': 'Thêm tên miền',
-  'Custom domains are recorded here; pointing DNS and issuing TLS for them is outside the demo scope.':
-    'Tên miền tùy chỉnh được ghi nhận tại đây; trỏ DNS và cấp TLS nằm ngoài phạm vi bản demo.',
+  'A custom domain works once its TXT record is verified. HTTPS for custom domains is not set up yet.':
+    'Tên miền riêng chỉ hoạt động sau khi xác minh bản ghi TXT. HTTPS cho tên miền riêng chưa được cấu hình.',
+  'Not verified': 'Chưa xác minh',
+  'Add a TXT record': 'Thêm bản ghi TXT',
+  'then a CNAME from': 'rồi trỏ CNAME',
+  to: 'tới',
+  Verify: 'Xác minh',
   'Staff updated': 'Đã cập nhật nhân viên',
   'Staff & permissions': 'Nhân viên và quyền',
   'Who can manage this store': 'Ai có thể quản lý cửa hàng này',

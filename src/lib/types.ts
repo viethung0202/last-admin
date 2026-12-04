@@ -10,6 +10,9 @@ export type Domain = {
   id: string
   hostname: string
   isPrimary: boolean
+  verifiedAt: string | null
+  // only on unverified custom domains: the DNS TXT record that proves the owner controls it
+  verifyRecord?: { name: string; value: string }
 }
 
 // Online Store -> Theme settings (validated by StoreService.parseTheme); empty = storefront default

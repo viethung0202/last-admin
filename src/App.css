@@ -1102,3 +1102,9 @@ a.google-btn {
 a.google-btn:hover {
   background: #f3f4f6;
 }
+
+.domain-dns {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}

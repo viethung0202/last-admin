@@ -130,15 +130,17 @@ function DomainSettings({
     () => apiRequest(base, { token }),
     { initialData: [] },
   )
+  // custom domains CNAME to the store's own platform subdomain (wildcard DNS points it at the server)
+  const platformHost = domainsQuery.data.find((d) => d.hostname.startsWith(`${store.slug}.`))?.hostname
   const domainMutation = useMutation<
-    { action: 'add' | 'primary' | 'remove'; id?: string },
+    { action: 'add' | 'primary' | 'verify' | 'remove'; id?: string },
     Domain | Domain[]
   >(
     ({ action, id }) =>
       action === 'add'
         ? apiRequest(base, { method: 'POST', token, body: JSON.stringify({ hostname }) })
-        : apiRequest(action === 'primary' ? `${base}/${id}/primary` : `${base}/${id}`, {
-            method: action === 'primary' ? 'POST' : 'DELETE',
+        : apiRequest(action === 'remove' ? `${base}/${id}` : `${base}/${id}/${action}`, {
+            method: action === 'remove' ? 'DELETE' : 'POST',
             token,
           }),
     {
@@ -165,14 +167,30 @@ function DomainSettings({
             <div>
               <strong>{domain.hostname}</strong>
               {domain.isPrimary ? <span className="status active">{t('Primary')}</span> : null}
+              {domain.verifyRecord ? (
+                <>
+                  <span className="status">{t('Not verified')}</span>
+                  <small className="muted domain-dns">
+                    {t('Add a TXT record')} <code>{domain.verifyRecord.name}</code> = <code>{domain.verifyRecord.value}</code>
+                    {platformHost ? (
+                      <>
+                        {', '}
+                        {t('then a CNAME from')} <code>{domain.hostname}</code> {t('to')} <code>{platformHost}</code>
+                      </>
+                    ) : null}
+                  </small>
+                </>
+              ) : null}
             </div>
             {isOwner && !domain.isPrimary ? (
               <div className="row-actions">
                 <button
                   type="button"
-                  onClick={() => domainMutation.mutate({ action: 'primary', id: domain.id }).catch(() => undefined)}
+                  onClick={() =>
+                    domainMutation.mutate({ action: domain.verifyRecord ? 'verify' : 'primary', id: domain.id }).catch(() => undefined)
+                  }
                 >
-                  {t('Make primary')}
+                  {domain.verifyRecord ? t('Verify') : t('Make primary')}
                 </button>
                 <button
                   type="button"
@@ -205,7 +223,7 @@ function DomainSettings({
         </form>
       ) : null}
       <small className="muted">
-        {t('Custom domains are recorded here; pointing DNS and issuing TLS for them is outside the demo scope.')}
+        {t('A custom domain works once its TXT record is verified. HTTPS for custom domains is not set up yet.')}
       </small>
     </section>
   )
