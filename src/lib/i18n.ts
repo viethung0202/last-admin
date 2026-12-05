@@ -31,8 +31,8 @@ export function setLang(next: Lang) {
   location.reload()
 }
 
-// English text is the key: t('Save'), t('{count} orders', { count }). Missing translation -> English.
-// Same English word, different meaning: add a context after '|', e.g. t('Active|discount'); English shows 'Active'.
+// English text is the key: t('Save'), t('{count} products', { count }). Missing translation -> English.
+// Same English word, different meaning: add a context after '|', e.g. t('Blocks|app'); English shows 'Blocks'.
 export function t(text: string, vars?: Record<string, string | number>) {
   let out = (lang === 'vi' && vi[text]) || text.split('|')[0]
   if (vars) for (const [k, v] of Object.entries(vars)) out = out.replaceAll(`{${k}}`, String(v))

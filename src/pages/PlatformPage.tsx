@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
-import type { AiJob, PlatformMerchant, PlatformStats, PlatformStore, TemplateSummary, VnpaySettings } from '../lib/types'
+import type { AiJob, PlatformMerchant, PlatformStats, PlatformStore, TemplateSummary } from '../lib/types'
 import { starterHome } from '../builder/sections'
 import { t } from '../lib/i18n'
 import { PlatformApps } from './PlatformApps'
@@ -14,10 +14,9 @@ const SECTIONS = [
   ['merchants', t('Merchants')],
   ['templates', t('Templates')],
   ['apps', t('Apps')],
-  ['payments', t('Payments')],
 ] as const
 
-// Platform admin (operator of the SaaS): lock stores, see merchants, curate templates, shared VNPAY account.
+// Platform admin (operator of the SaaS): lock stores, see merchants, curate templates and apps.
 export function PlatformPage({ token, notify, section = 'stores' }: Props) {
   const stats = useQuery<PlatformStats | null>(['platform-stats', token], () => apiRequest('/platform/stats', { token }), { initialData: null })
   const s = stats.data
@@ -31,7 +30,7 @@ export function PlatformPage({ token, notify, section = 'stores' }: Props) {
           {[
             [t('Stores'), s.stores, s.suspended ? t('{count} suspended', { count: s.suspended }) : ''],
             [t('Merchants'), s.merchants, ''],
-            [t('Orders'), s.orders, t('all stores')],
+            [t('Pages'), s.pages, t('all stores')],
             [t('Templates'), s.templates, ''],
           ].map(([label, value, hint]) => (
             <div className="panel stat-card" key={label}>
@@ -53,7 +52,6 @@ export function PlatformPage({ token, notify, section = 'stores' }: Props) {
       {section === 'merchants' ? <Merchants token={token} /> : null}
       {section === 'templates' ? <Templates token={token} notify={notify} onChange={stats.refetch} /> : null}
       {section === 'apps' ? <PlatformApps token={token} notify={notify} /> : null}
-      {section === 'payments' ? <Payments token={token} notify={notify} /> : null}
     </section>
   )
 }
@@ -97,7 +95,7 @@ function Stores({ token, notify, onChange }: Omit<Props, 'section'> & { onChange
               <th>{t('Store')}</th>
               <th>{t('Owner')}</th>
               <th>{t('Products')}</th>
-              <th>{t('Orders')}</th>
+              <th>{t('Pages')}</th>
               <th>{t('Created')}</th>
               <th>{t('Status')}</th>
               <th />
@@ -112,7 +110,7 @@ function Stores({ token, notify, onChange }: Omit<Props, 'section'> & { onChange
                 </td>
                 <td className="muted">{store.owners.map((o) => o.email).join(', ')}</td>
                 <td>{store.productCount}</td>
-                <td>{store.orderCount}</td>
+                <td>{store.pageCount}</td>
                 <td className="muted">{formatDate(store.createdAt)}</td>
                 <td>
                   <span className={store.status === 'ACTIVE' ? 'badge success' : 'badge critical'}>{store.status === 'ACTIVE' ? t('Active|store') : t('Suspended')}</span>
@@ -368,69 +366,5 @@ function Templates({ token, notify, onChange }: Omit<Props, 'section'> & { onCha
         {query.data.length === 0 && !query.isLoading ? <div className="empty">{t('No templates yet. Merchants only see published templates.')}</div> : null}
       </div>
     </>
-  )
-}
-
-function Payments({ token, notify }: Omit<Props, 'section'>) {
-  const [form, setForm] = useState({ tmnCode: '', hashSecret: '', payUrl: '' })
-  const query = useQuery<VnpaySettings | null>(
-    ['platform-vnpay'],
-    async () => {
-      const data = await apiRequest<VnpaySettings>('/platform/settings/vnpay', { token })
-      setForm({ tmnCode: data.tmnCode, hashSecret: '', payUrl: data.payUrl })
-      return data
-    },
-    { initialData: null },
-  )
-  const saveMutation = useMutation<typeof form, VnpaySettings>(
-    (input) => apiRequest('/platform/settings/vnpay', { method: 'PUT', token, body: JSON.stringify(input) }),
-    {
-      onSuccess: (data) => {
-        query.setData(data)
-        setForm({ tmnCode: data.tmnCode, hashSecret: '', payUrl: data.payUrl })
-        notify(data.tmnCode ? t('VNPAY settings saved') : t('VNPAY settings cleared'))
-      },
-      onError: notify,
-    },
-  )
-  const v = query.data
-  // the form is filled when the settings load, so don't show it before (typing would be overwritten)
-  if (query.error) return <div className="notice">{query.error}</div>
-  if (!v) return <div className="empty">{t('Loading...')}</div>
-  return (
-    <form
-      className="panel form-grid"
-      onSubmit={(e) => {
-        e.preventDefault()
-        saveMutation.mutate(form).catch(() => undefined)
-      }}
-    >
-      <h3>{t('VNPAY merchant account')}</h3>
-      <p className="muted">
-        {t('One VNPAY account is shared by all stores. Stores turn VNPAY on or off in their own settings.')}
-        {v?.envFallback ? ` ${t('Currently using the server environment config.')}` : ''}
-      </p>
-      <label>
-        {t('TMN code')}
-        <input value={form.tmnCode} onChange={(e) => setForm({ ...form, tmnCode: e.target.value })} placeholder={t('Leave empty to use the server env config')} />
-      </label>
-      <label>
-        {t('Hash secret')}
-        <input
-          type="password"
-          autoComplete="off"
-          value={form.hashSecret}
-          onChange={(e) => setForm({ ...form, hashSecret: e.target.value })}
-          placeholder={v?.hashSecretSet ? t('Saved. Leave empty to keep it') : t('Required')}
-        />
-      </label>
-      <label>
-        {t('Payment URL')}
-        <input value={form.payUrl} onChange={(e) => setForm({ ...form, payUrl: e.target.value })} placeholder="https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html" />
-      </label>
-      <button type="submit" className="fit" disabled={saveMutation.isPending}>
-        {t('Save')}
-      </button>
-    </form>
   )
 }

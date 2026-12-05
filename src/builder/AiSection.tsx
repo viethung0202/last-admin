@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { createUsePuck } from '@puckeditor/core'
 import type { ComponentData } from '@puckeditor/core'
-import { apiRequest } from '../lib/api'
+import { runAiJob } from '../lib/ai'
 import { t } from '../lib/i18n'
-import type { AiJob } from '../lib/types'
 
 const usePuck = createUsePuck()
 const ROOT_ZONE = 'root:default-zone'
@@ -35,19 +34,12 @@ function currentText(props: Props) {
 }
 
 async function generate(slug: string, token: string, type: string, brief: string) {
-  const job = await apiRequest<AiJob>(`/stores/${slug}/ai/pages`, { method: 'POST', token, body: JSON.stringify({ brief: KINDS[type].hint(brief).slice(0, 2000), section: type }) })
-  for (let i = 0; i < 150; i++) {
-    await new Promise((r) => setTimeout(r, 2000))
-    const done = await apiRequest<AiJob>(`/stores/${slug}/ai/pages/${job.id}`, { token })
-    if (done.status === 'FAILED') throw new Error(done.error ?? t('AI generation failed'))
-    if (done.status !== 'SUCCEEDED') continue
-    const content = (done.result as { content?: Array<{ type: string; props: Props }> })?.content ?? []
-    const section = KINDS[type].from.map((from) => content.find((s) => s.type === from)).find(Boolean)
-    if (!section) throw new Error(t('The AI did not write this kind of section. Try a more specific brief.'))
-    const { id: _id, ...props } = adapt(type, section)
-    return props
-  }
-  throw new Error(t('The AI is taking too long. Try again later.'))
+  const result = await runAiJob<{ content?: Array<{ type: string; props: Props }> }>(slug, token, { brief: KINDS[type].hint(brief).slice(0, 2000), section: type })
+  const content = result?.content ?? []
+  const section = KINDS[type].from.map((from) => content.find((s) => s.type === from)).find(Boolean)
+  if (!section) throw new Error(t('The AI did not write this kind of section. Try a more specific brief.'))
+  const { id: _id, ...props } = adapt(type, section)
+  return props
 }
 
 // Shown above the fields panel: rewrite the selected section, or (nothing selected) add a new one.

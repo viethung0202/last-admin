@@ -4,7 +4,7 @@ import { CustomFieldInput } from '../components/CustomFieldInput'
 import { LanguageSelect } from '../components/LanguageSelect'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { t } from '../lib/i18n'
-import type { Domain, Member, MetafieldDefinition, MetafieldOwner, MetafieldType, MetaobjectDefinition, PageProps, PaymentMethods, Role, Store } from '../lib/types'
+import type { Domain, Member, MetafieldDefinition, MetafieldOwner, MetafieldType, MetaobjectDefinition, PageProps, Role, Store } from '../lib/types'
 
 type Props = PageProps & { onStoreUpdated: (store: Store) => void }
 
@@ -24,8 +24,6 @@ export function SettingsPage({ store, token, notify, onStoreUpdated }: Props) {
       <GeneralSettings {...{ store, token, notify, onStoreUpdated, isOwner }} />
       <DomainSettings {...{ store, token, notify, isOwner, onStoreUpdated }} />
       <StaffSettings {...{ store, token, notify, isOwner }} />
-      <PaymentSettings {...{ store, token, notify, isOwner }} />
-      <ShippingSettings {...{ store, token, notify, isOwner }} />
       <CustomDataSettings {...{ store, token, notify, isOwner }} />
       <MetaobjectSettings {...{ store, token, notify, isOwner }} />
     </section>
@@ -41,7 +39,7 @@ function GeneralSettings({
   onStoreUpdated,
   isOwner,
 }: SectionProps & { onStoreUpdated: (store: Store) => void }) {
-  const [form, setForm] = useState({ name: store.name, currency: store.currency, shippingFee: store.shippingFee ?? '0', b2bMinOrder: store.b2bMinOrder ?? '0' })
+  const [form, setForm] = useState({ name: store.name, currency: store.currency })
   const saveMutation = useMutation<typeof form, Omit<Store, 'role'>>(
     (input) =>
       apiRequest(`/stores/${store.slug}`, { method: 'PATCH', token, body: JSON.stringify(input) }),
@@ -84,35 +82,13 @@ function GeneralSettings({
             ))}
           </select>
         </label>
-        <label>
-          {t('Shipping fee per order')}
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={form.shippingFee}
-            disabled={!isOwner}
-            onChange={(e) => setForm({ ...form, shippingFee: e.target.value })}
-          />
-        </label>
-        <label>
-          {t('Wholesale minimum order')}
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={form.b2bMinOrder}
-            disabled={!isOwner}
-            onChange={(e) => setForm({ ...form, b2bMinOrder: e.target.value })}
-          />
-        </label>
         <button type="submit" disabled={!isOwner || saveMutation.isPending}>
           {t('Save')}
         </button>
       </div>
       <small className="muted">
-        {t('Shipping fee 0 means free shipping. Slug')} <strong>{store.slug}</strong>{' '}
-        {t('is fixed: it is the default storefront subdomain. Changing currency does not convert existing prices. Wholesale minimum applies to B2B customers only (0 = none).')}
+        {t('Slug')} <strong>{store.slug}</strong>{' '}
+        {t('is fixed: it is the default storefront subdomain. Changing currency does not convert existing prices.')}
       </small>
     </form>
   )
@@ -162,7 +138,7 @@ function DomainSettings({
   return (
     <section className="panel settings-panel">
       <p className="eyebrow">{t('Domains')}</p>
-      <h2>{t('Where customers find the store')}</h2>
+      <h2>{t('Where shoppers find the store')}</h2>
       <div className="table">
         {domainsQuery.data.map((domain) => (
           <div className="list-row" key={domain.id}>
@@ -328,137 +304,7 @@ function StaffSettings({ store, token, notify, isOwner }: SectionProps) {
         </form>
       ) : null}
       <small className="muted">
-        {t('Staff manage products, collections, orders and customers. Owners also manage settings, domains, staff and payments. The person must register a Hula account first.')}
-      </small>
-    </section>
-  )
-}
-
-function PaymentSettings({ store, token, notify, isOwner }: SectionProps) {
-  const base = `/stores/${store.slug}/payment-methods`
-  const methodsQuery = useQuery<PaymentMethods>(
-    ['payment-methods', store.slug],
-    () => apiRequest(base),
-    { initialData: { COD: false, VNPAY: false, vnpayAvailable: false } },
-  )
-  const saveMutation = useMutation<Partial<Record<'COD' | 'VNPAY', boolean>>, PaymentMethods>(
-    (input) => apiRequest(base, { method: 'PUT', token, body: JSON.stringify(input) }),
-    {
-      onSuccess: (data) => {
-        methodsQuery.setData(data)
-        notify(t('Payment methods saved'))
-      },
-      onError: notify,
-    },
-  )
-  const methods = methodsQuery.data
-
-  return (
-    <section className="panel settings-panel">
-      <p className="eyebrow">{t('Payments')}</p>
-      <h2>{t('Checkout methods')}</h2>
-      <div className="check-list">
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={methods.COD}
-            disabled={!isOwner || saveMutation.isPending}
-            onChange={(e) => saveMutation.mutate({ COD: e.target.checked }).catch(() => undefined)}
-          />
-          <span>{t('Cash on delivery (COD)')}</span>
-        </label>
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={methods.VNPAY}
-            disabled={!isOwner || saveMutation.isPending || !methods.vnpayAvailable}
-            onChange={(e) => saveMutation.mutate({ VNPAY: e.target.checked }).catch(() => undefined)}
-          />
-          <span>VNPAY Sandbox</span>
-        </label>
-        {!methods.vnpayAvailable ? (
-          <small className="muted">{t('VNPAY needs a VND store and platform VNPAY config.')}</small>
-        ) : null}
-      </div>
-    </section>
-  )
-}
-
-type GhnStatus = { connected: boolean; shopId: number | null; shopName?: string }
-
-// The store's own GHN account: when connected, checkout asks province + ward and GHN quotes the fee.
-function ShippingSettings({ store, token, notify, isOwner }: SectionProps) {
-  const base = `/stores/${store.slug}/shipping/ghn`
-  const [form, setForm] = useState({ token: '', shopId: '' })
-  const statusQuery = useQuery<GhnStatus>(['ghn', store.slug], () => apiRequest(base, { token }), {
-    initialData: { connected: false, shopId: null },
-  })
-  const saveMutation = useMutation<'connect' | 'disconnect', GhnStatus>(
-    (action) =>
-      action === 'connect'
-        ? apiRequest(base, { method: 'PUT', token, body: JSON.stringify({ token: form.token, shopId: Number(form.shopId) }) })
-        : apiRequest(base, { method: 'DELETE', token }),
-    {
-      onSuccess: (data) => {
-        statusQuery.setData(data)
-        setForm({ token: '', shopId: '' })
-        notify(data.connected ? t('GHN connected') + (data.shopName ? `: ${data.shopName}` : '') : t('GHN disconnected'))
-      },
-      onError: notify,
-    },
-  )
-  const ghn = statusQuery.data
-
-  return (
-    <section className="panel settings-panel">
-      <p className="eyebrow">{t('Shipping')}</p>
-      <h2>Giao Hàng Nhanh (GHN)</h2>
-      {ghn.connected ? (
-        <div className="inline-form">
-          <span>
-            {t('Connected to GHN shop')} <strong>{ghn.shopId}</strong>. {t("Checkout quotes the fee by the customer's address.")}
-          </span>
-          <button
-            type="button"
-            className="secondary"
-            disabled={!isOwner || saveMutation.isPending}
-            onClick={() => saveMutation.mutate('disconnect').catch(() => undefined)}
-          >
-            {t('Disconnect')}
-          </button>
-        </div>
-      ) : (
-        <form
-          className="inline-form"
-          onSubmit={(e) => {
-            e.preventDefault()
-            saveMutation.mutate('connect').catch(() => undefined)
-          }}
-        >
-          <input
-            type="password"
-            placeholder={t('GHN API token')}
-            autoComplete="off"
-            required
-            disabled={!isOwner}
-            value={form.token}
-            onChange={(e) => setForm({ ...form, token: e.target.value })}
-          />
-          <input
-            placeholder="ShopId"
-            inputMode="numeric"
-            required
-            disabled={!isOwner}
-            value={form.shopId}
-            onChange={(e) => setForm({ ...form, shopId: e.target.value })}
-          />
-          <button type="submit" disabled={!isOwner || saveMutation.isPending}>
-            {saveMutation.isPending ? t('Checking...') : t('Connect')}
-          </button>
-        </form>
-      )}
-      <small className="muted">
-        {t('Not connected: every order pays the flat shipping fee from Store details. Token and ShopId are in your GHN account (test environment: 5sao.ghn.dev, Account → Security → Token API). The token is checked with GHN and never shown again.')}
+        {t('Staff manage products, collections and pages. Owners also manage settings, domains and staff. The person must register a Hula account first.')}
       </small>
     </section>
   )
@@ -475,11 +321,10 @@ const FIELD_TYPES: Array<{ value: MetafieldType; label: string }> = [
 const OWNERS: Array<{ value: MetafieldOwner; label: string }> = [
   { value: 'PRODUCT', label: t('Products') },
   { value: 'COLLECTION', label: t('Collections') },
-  { value: 'CUSTOMER', label: t('Customers') },
 ]
 
-// Shopify-style metafield definitions: extra fields on products (shown on the product page), collections
-// (shown on the collection page) or customers (admin only). METAOBJECT fields point to one metaobject entry.
+// Shopify-style metafield definitions: extra fields on products (shown on the product page) or collections
+// (shown on the collection page). METAOBJECT fields point to one metaobject entry.
 function CustomDataSettings({ store, token, notify, isOwner }: SectionProps) {
   const base = `/stores/${store.slug}/metafields`
   const [owner, setOwner] = useState<MetafieldOwner>('PRODUCT')
@@ -578,8 +423,7 @@ function CustomDataSettings({ store, token, notify, isOwner }: SectionProps) {
       </form>
       <small className="muted">
         {t(owner === 'PRODUCT' ? 'Products get an input for each field; filled values show on the storefront product page.'
-          : owner === 'COLLECTION' ? 'Collections get an input for each field (Collections → Fields); filled values show on the collection page.'
-          : 'Customers get an input for each field (Customers → select one). Only staff see these values.')}
+          : 'Collections get an input for each field (Collections → Fields); filled values show on the collection page.')}
       </small>
     </section>
   )

@@ -31,8 +31,6 @@ export type Store = {
   slug: string
   name: string
   currency: string
-  shippingFee: string
-  b2bMinOrder?: string
   theme?: Theme | null
   domains: Domain[]
   role: Role
@@ -77,13 +75,14 @@ export type Product = {
   category: ProductCategory | null
   collections: Array<{ collection: Collection }>
   images: Array<{ id: string; url: string; alt: string | null; position: number }>
+  modelUrl?: string | null
   options: Array<{ id: string; name: string; values: Array<{ id: string; value: string }> }>
   variants: Variant[]
   metafields?: Record<string, string | number | boolean>
 }
 
 export type MetafieldType = 'TEXT' | 'NUMBER' | 'BOOLEAN' | 'DATE' | 'IMAGE' | 'METAOBJECT'
-export type MetafieldOwner = 'PRODUCT' | 'COLLECTION' | 'CUSTOMER'
+export type MetafieldOwner = 'PRODUCT' | 'COLLECTION'
 export type MetafieldValues = Record<string, string | number | boolean>
 
 export type MetafieldDefinition = { id: string; key: string; name: string; type: MetafieldType; owner: MetafieldOwner; refType?: string | null }
@@ -97,65 +96,11 @@ export type MetaobjectDefinition = {
   entries: Array<{ id: string; values: Record<string, string | number | boolean> }>
 }
 
-export type OrderStatus = 'DRAFT' | 'PENDING' | 'PAID' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
-
-export type Payment = {
-  method: 'COD' | 'VNPAY'
-  status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED'
-}
-
-export type Order = {
-  id: string
-  guestEmail: string | null
-  guestName: string | null
-  status: OrderStatus
-  subtotal: string
-  discountCode: string | null
-  discountAmount: string
-  note: string | null
-  shippingPhone: string | null
-  shippingAddress: string | null
-  shippingFee: string
-  shippingWard: string | null
-  carrier: string | null
-  trackingCode: string | null
-  shippingStatus: string | null
-  total: string
-  createdAt: string
-  items: Array<{
-    id: string
-    variantId: string | null
-    productNameSnapshot: string
-    variantLabelSnapshot: string
-    unitPrice: string
-    quantity: number
-  }>
-  payments: Payment[]
-}
-
-export type Customer = {
-  id: string
-  email: string
-  name: string
-  createdAt: string
-  orderCount: number
-  totalSpent: string
-  lastOrderAt: string | null
-  companyName: string | null
-  taxCode: string | null
-  b2bDiscount: string | null
-  // set once the shopper made a storefront account (needed for wholesale prices)
-  passwordSetAt: string | null
-  metafields?: MetafieldValues
-}
-
 export type Member = {
   userId: string
   role: Role
   user: User
 }
-
-export type PaymentMethods = { COD: boolean; VNPAY: boolean; vnpayAvailable: boolean }
 
 // What every store page gets from App.
 export type PageProps = {
@@ -164,19 +109,6 @@ export type PageProps = {
   notify: (message: string) => void
   // second hash segment, e.g. the product id in #/products/:id
   param?: string
-}
-
-export type Discount = {
-  id: string
-  code: string
-  type: 'PERCENTAGE' | 'FIXED'
-  value: string
-  minSubtotal: string | null
-  usageLimit: number | null
-  usedCount: number
-  startsAt: string | null
-  endsAt: string | null
-  active: boolean
 }
 
 export type PageSummary = {
@@ -192,7 +124,7 @@ export type PageDetail = PageSummary & {
   versions: Array<{ id: string; version: number; createdAt: string }>
 }
 
-export type PlatformStats = { stores: number; suspended: number; merchants: number; orders: number; templates: number }
+export type PlatformStats = { stores: number; suspended: number; merchants: number; pages: number; templates: number }
 
 export type PlatformStore = {
   id: string
@@ -203,7 +135,7 @@ export type PlatformStore = {
   createdAt: string
   owners: Array<{ email: string; name: string }>
   productCount: number
-  orderCount: number
+  pageCount: number
 }
 
 export type PlatformMerchant = {
@@ -226,8 +158,6 @@ export type TemplateSummary = {
 }
 
 export type TemplateDetail = TemplateSummary & { data: unknown }
-
-export type VnpaySettings = { tmnCode: string; payUrl: string; hashSecretSet: boolean; envFallback: boolean }
 
 export type AiJob = {
   id: string

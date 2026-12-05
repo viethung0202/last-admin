@@ -35,7 +35,7 @@ export function useQuery<T>(
   const [data, setData] = useState<T>(options.initialData)
   const [error, setError] = useState('')
   const enabled = options.enabled ?? true
-  // true before the first fetch too, so pages don't flash "0 orders" / "No orders yet" while loading
+  // true before the first fetch too, so pages don't flash "0 products" / "No products yet" while loading
   const [isLoading, setIsLoading] = useState(enabled)
 
   async function refetch() {

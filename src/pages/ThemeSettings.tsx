@@ -42,6 +42,7 @@ export function ThemeSettings({ store, token, notify, onStoreUpdated }: PageProp
     >
       <h3>{t('Theme settings')}</h3>
       <p className="muted">{t('Header, footer and colours shared by every page of your online store.')}</p>
+      <p className="muted">{t('For a custom layout, build the header and footer with drag and drop: Pages → Customize header / footer.')}</p>
       <div className="two-col">
         <label>
           {t('Logo image URL')}

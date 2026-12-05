@@ -27,7 +27,7 @@ export function AppsPage({ store, token, notify }: PageProps) {
       <div className="page-header">
         <h2>{t('Apps')}</h2>
       </div>
-      <p className="muted">{t('Apps from other developers add blocks to your pages. They run in a sandbox: they cannot read your customers or orders.')}</p>
+      <p className="muted">{t('Apps from other developers add blocks to your pages. They run in a sandbox: they cannot read your admin session or store data.')}</p>
       {catalog.error ? <div className="notice">{catalog.error}</div> : null}
       <div className="app-grid">
         {catalog.data.map((app) => {

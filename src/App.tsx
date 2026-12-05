@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Blocks, FileEdit, Home, Layers, LayoutTemplate, Percent, Settings, ShoppingCart, Tag, Users } from 'lucide-react'
+import { Home, LayoutTemplate, Settings } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { API_URL, apiRequest, useMutation, useQuery } from './lib/api'
 import { readStorage } from './lib/format'
@@ -7,18 +7,15 @@ import { t } from './lib/i18n'
 import { LanguageSelect } from './components/LanguageSelect'
 import type { PageProps, Store, User } from './lib/types'
 import { CollectionsPage } from './pages/CollectionsPage'
-import { CustomersPage } from './pages/CustomersPage'
-import { DashboardPage } from './pages/DashboardPage'
-import { DiscountsPage } from './pages/DiscountsPage'
-import { DraftOrdersPage } from './pages/DraftOrdersPage'
-import { OrdersPage } from './pages/OrdersPage'
 import { AppsPage } from './pages/AppsPage'
-import { PagesPage } from './pages/PagesPage'
+import { HomePage } from './pages/HomePage'
+import { OpenHomeEditor, PagesPage } from './pages/PagesPage'
 import { PlatformPage } from './pages/PlatformPage'
 import { ProductEditorPage } from './pages/ProductEditorPage'
 import { ProductsPage } from './pages/ProductsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { StorePicker } from './pages/StorePicker'
+import { ThemeSettings } from './pages/ThemeSettings'
 import './App.css'
 
 // Puck is ~500 kB; only load it when the page builder opens
@@ -26,33 +23,43 @@ const PageEditorPage = lazy(() => import('./pages/PageEditorPage').then((m) => (
 const TemplateEditorPage = lazy(() => import('./pages/PageEditorPage').then((m) => ({ default: m.TemplateEditorPage })))
 
 const NAV = [
-  ['dashboard', 'Home', Home, false],
-  ['orders', 'Orders', ShoppingCart, false],
-  ['drafts', 'Drafts', FileEdit, true],
-  ['products', 'Products', Tag, false],
-  ['collections', 'Collections', Layers, true],
-  ['customers', 'Customers', Users, false],
-  ['discounts', 'Discounts', Percent, false],
-  ['pages', 'Online Store', LayoutTemplate, false],
-  ['apps', 'Apps', Blocks, false],
-  ['settings', 'Settings', Settings, false],
+  ['home', 'Home', Home],
+  ['pages', 'Page Builder', LayoutTemplate],
+  ['settings', 'Settings', Settings],
 ] as const
+// sub-tabs of a sidebar menu: Home holds the store's data, Page Builder what pages are built with
+const SUBTABS = {
+  home: [
+    ['home', 'Overview'],
+    ['products', 'Products'],
+    ['collections', 'Collections'],
+  ],
+  pages: [
+    ['pages', 'Editor'],
+    ['pagelist', 'Pages'],
+    ['theme', 'Theme'],
+    ['apps', 'Apps'],
+  ],
+} as const
+const GROUPS = Object.entries(SUBTABS) as [string, readonly (readonly [string, string])[]][]
+const groupOf = (tab: string) => GROUPS.find(([, tabs]) => tabs.some(([key]) => key === tab))
+const TABS: readonly string[] = ['settings', ...GROUPS.flatMap(([, tabs]) => tabs.map(([key]) => key))]
 
-type Tab = (typeof NAV)[number][0] | 'platform'
+type Tab = (typeof NAV)[number][0] | (typeof SUBTABS)[keyof typeof SUBTABS][number][0] | 'platform'
 
-// #/orders -> {tab:'orders'}, #/products/abc -> {tab:'products', param:'abc'}
-// keeps the page on refresh and makes links like href="#/orders" work
+// #/pages -> {tab:'pages'}, #/products/abc -> {tab:'products', param:'abc'}
+// keeps the page on refresh and makes links like href="#/home" work
 // #/platform/templates/abc -> {tab:'platform', param:'templates', id:'abc'}
 function routeFromHash(): { tab: Tab; param?: string; id?: string } {
   const [tab, param, id] = location.hash.replace(/^#\/?/, '').split('/')
   if (tab === 'platform') return { tab, param, id }
-  return NAV.some(([key]) => key === tab) ? { tab: tab as Tab, param } : { tab: 'dashboard' }
+  return TABS.includes(tab) ? { tab: tab as Tab, param } : { tab: 'home' }
 }
 
-// The store is in the path, like Shopify's admin.shopify.com/store/<handle>: /store/moc-coffee#/orders.
+// The store is in the path, like Shopify's admin.shopify.com/store/<handle>: /store/moc-coffee#/home.
 // The page inside the store stays in the hash, so every href="#/..." link keeps working.
 const slugFromPath = () => decodeURIComponent(location.pathname.match(/^\/store\/([^/]+)/)?.[1] ?? '')
-function storeUrl(slug: string, hash = '#/dashboard') {
+function storeUrl(slug: string, hash = '#/home') {
   return slug ? `/store/${encodeURIComponent(slug)}${hash}` : `/${hash.startsWith('#/platform') ? hash : ''}`
 }
 
@@ -86,7 +93,7 @@ function App() {
   }, [])
   // keep the address bar on /store/<slug> (e.g. a store restored from localStorage on "/")
   useEffect(() => {
-    if (storeSlug && slugFromPath() !== storeSlug) history.replaceState(null, '', storeUrl(storeSlug, location.hash || '#/dashboard'))
+    if (storeSlug && slugFromPath() !== storeSlug) history.replaceState(null, '', storeUrl(storeSlug, location.hash || '#/home'))
   }, [storeSlug])
 
   const storesQuery = useQuery<Store[]>(
@@ -127,7 +134,7 @@ function App() {
     ])
     setStoreSlug(next.slug)
     localStorage.setItem('hula.storeSlug', next.slug)
-    if (slugFromPath() !== next.slug) history.replaceState(null, '', storeUrl(next.slug, location.hash || '#/dashboard'))
+    if (slugFromPath() !== next.slug) history.replaceState(null, '', storeUrl(next.slug, location.hash || '#/home'))
   }
 
   // links from the reset-password email and the Google sign-in callback
@@ -138,7 +145,7 @@ function App() {
     localStorage.setItem('hula.user', JSON.stringify(data.user))
     localStorage.setItem('hula.token', data.token)
     setMessage(t('Signed in as {email}', { email: data.user.email }))
-    if (authLink) location.replace('#/dashboard') // drop the one-time code from the address bar and history
+    if (authLink) location.replace('#/home') // drop the one-time code from the address bar and history
   }
 
   function signOut() {
@@ -154,7 +161,7 @@ function App() {
 
   const signedInStore = Boolean(user && token && store) && !onPlatform
   return (
-    <div className={signedInStore ? 'app-shell' : onPlatform ? 'app-shell bare wide' : 'app-shell bare'}>
+    <div className={signedInStore ? (tab === 'pages' && param ? 'app-shell editing' : 'app-shell') : onPlatform ? 'app-shell bare wide' : 'app-shell bare'}>
       <header className="topbar">
         <a className="brand" href="#/">
           <span className="brand-mark">H</span>
@@ -164,7 +171,7 @@ function App() {
         {user ? (
           <div className="account">
             {isAdmin ? (
-              <a className={`ghost${onPlatform ? ' active' : ''}`} href={onPlatform ? '#/dashboard' : '#/platform/stores'}>
+              <a className={`ghost${onPlatform ? ' active' : ''}`} href={onPlatform ? '#/home' : '#/platform/stores'}>
                 {onPlatform ? t('Back to store') : t('Platform')}
               </a>
             ) : null}
@@ -186,14 +193,15 @@ function App() {
       {signedInStore ? (
         <aside className="sidebar">
           <nav>
-            {NAV.map(([key, label, Icon, sub]) => (
+            {NAV.map(([key, label, Icon]) => (
               <a
                 key={key}
                 href={`#/${key}`}
-                className={`nav-item${sub ? ' sub' : ''}${tab === key ? ' active' : ''}`}
+                title={t(label)}
+                className={`nav-item${tab === key || groupOf(tab)?.[0] === key ? ' active' : ''}`}
               >
                 <Icon size={16} aria-hidden />
-                {t(label)}
+                <span>{t(label)}</span>
               </a>
             ))}
           </nav>
@@ -237,20 +245,27 @@ function App() {
           />
         ) : (
           <div key={pageProps.store.id}>
-            {tab === 'dashboard' ? <DashboardPage {...pageProps} /> : null}
+            {groupOf(tab) && (!param || tab === 'pages') ? (
+              <div className="segmented builder-tabs">
+                {groupOf(tab)![1].map(([key, label]) => (
+                  <button key={key} type="button" className={tab === key ? 'selected' : ''} onClick={() => (location.hash = `#/${key}`)}>
+                    {t(label)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {tab === 'home' ? <HomePage {...pageProps} /> : null}
+            {tab === 'theme' ? <ThemeSettings {...pageProps} onStoreUpdated={upsertStore} /> : null}
             {tab === 'products' && param ? <ProductEditorPage key={param} {...pageProps} /> : null}
             {tab === 'products' && !param ? <ProductsPage {...pageProps} /> : null}
-            {tab === 'drafts' ? <DraftOrdersPage {...pageProps} /> : null}
-            {tab === 'discounts' ? <DiscountsPage {...pageProps} /> : null}
             {tab === 'pages' && param ? (
               <Suspense fallback={<div className="empty">{t('Loading editor...')}</div>}>
                 <PageEditorPage key={param} {...pageProps} />
               </Suspense>
             ) : null}
-            {tab === 'pages' && !param ? <PagesPage {...pageProps} onStoreUpdated={upsertStore} /> : null}
+            {tab === 'pages' && !param ? <OpenHomeEditor {...pageProps} /> : null}
+            {tab === 'pagelist' ? <PagesPage {...pageProps} /> : null}
             {tab === 'collections' ? <CollectionsPage {...pageProps} /> : null}
-            {tab === 'orders' ? <OrdersPage {...pageProps} /> : null}
-            {tab === 'customers' ? <CustomersPage {...pageProps} /> : null}
             {tab === 'apps' ? <AppsPage {...pageProps} /> : null}
             {tab === 'settings' ? <SettingsPage {...pageProps} onStoreUpdated={upsertStore} /> : null}
           </div>
@@ -389,7 +404,7 @@ function AuthLink({ kind, code, onSignedIn }: { kind: 'reset' | 'google'; code: 
       ) : null}
       {kind === 'google' && !error ? <p className="muted">{t('Please wait...')}</p> : null}
       {error ? <p className="notice">{t(error)}</p> : null}
-      <a href="#/dashboard" onClick={() => location.replace('#/dashboard')}>
+      <a href="#/home" onClick={() => location.replace('#/home')}>
         {t('Back to sign in')}
       </a>
     </section>

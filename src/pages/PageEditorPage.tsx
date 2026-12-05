@@ -1,16 +1,23 @@
 import { useMemo, useState } from "react"
 import type { ComponentType, ReactNode } from "react"
-import { blocksPlugin, FieldLabel, outlinePlugin, Puck } from '@puckeditor/core'
-import { LayoutGrid, ListTree } from 'lucide-react'
+import { blocksPlugin, createUsePuck, FieldLabel, outlinePlugin, Puck } from '@puckeditor/core'
+import { LayoutGrid, LayoutTemplate, ListTree, Sparkles } from 'lucide-react'
 import type { Config, Data } from '@puckeditor/core'
 import '@puckeditor/core/puck.css'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
-import { formatDate, formatMoney } from '../lib/format'
-import type { Collection, PageDetail, PageProps, Product, TemplateDetail } from '../lib/types'
+import { formatDate, formatMoney, storefrontUrl } from '../lib/format'
+import type { Collection, PageDetail, PageProps, PageSummary, Product, TemplateDetail } from '../lib/types'
 import type { InstalledApp } from '../builder/sections'
-import { accentVars, createSections, pageRoot, TEMPLATE_SLUGS } from '../builder/sections'
+import { accentVars, createSections, LAYOUT_SLUGS, pageRoot, TEMPLATE_SLUGS } from '../builder/sections'
 import type { CustomField, MetaobjectType } from '../builder/sections'
 import { AiSectionPanel } from '../builder/AiSection'
+import { AiChatPanel } from '../builder/AiChat'
+import { LibraryPanel } from '../builder/Library'
+import type { Saved } from '../builder/Library'
+import { QuickButton, QuickProductDialog } from '../builder/QuickProduct'
+import type { QuickTarget } from '../builder/QuickProduct'
+import { ImageButton, ImagePickerDialog } from '../builder/ImagePicker'
+import type { ImageTarget } from '../builder/ImagePicker'
 import { lang, t } from '../lib/i18n'
 import { puckVi } from '../lib/vi/puck'
 import { UploadButton } from '../lib/upload'
@@ -48,27 +55,73 @@ function imageField(label: string, up: Upload) {
   }
 }
 
-function translateFields(fields: FieldMap, up?: Upload): FieldMap {
+// headings and short texts are typed straight on the canvas (sections only render these as children)
+// (Banner's one-line `text` and button labels too; multi-line `text` is split into paragraphs, so it stays in the panel)
+const INLINE = new Set(['title', 'heading', 'subtitle', 'buttonLabel', 'text:text'])
+const inline = (key: string, type: string) => (type === 'text' || type === 'textarea') && (INLINE.has(key) || INLINE.has(`${key}:${type}`))
+
+// nested = fields of a list item: those render through str(), so no inline editing there
+function translateFields(fields: FieldMap, up?: Upload, nested = false): FieldMap {
   return Object.fromEntries(
     Object.entries(fields).map(([key, f]) => [
       key,
-      up && key === 'imageUrl'
+      up && /^(imageUrl|beforeUrl|afterUrl)$/.test(key)
         ? imageField(t(f.label), up)
-        : 'options' in f
-          ? { ...f, label: t(f.label), options: f.options.map((o) => ({ ...o, label: t(o.label) })) }
-          : { ...f, label: t(f.label) },
+        : f.type === 'array'
+          ? { ...f, label: t(f.label), arrayFields: translateFields(f.arrayFields as FieldMap, up, true), getItemSummary: (item: unknown, i?: number) => t(f.getItemSummary?.(item, i) ?? '') }
+          : f.type === 'object'
+            ? { ...f, label: t(f.label), objectFields: translateFields(f.objectFields as FieldMap, up, true) }
+          : 'options' in f
+            ? { ...f, label: t(f.label), options: f.options.map((o) => ({ ...o, label: t(o.label) })) }
+            : { ...f, label: t(f.label), ...(up && !nested && inline(key, f.type) ? { contentEditable: true } : {}) },
     ]),
   ) as FieldMap
 }
 
-function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: string, up?: Upload): Config {
+const usePuck = createUsePuck()
+
+// right panel of a selected product block: the products it shows, each one editable, plus "add"
+function ProductsField({ products, onEdit }: { products: Product[]; onEdit: (target: QuickTarget) => void }) {
+  const collection = usePuck((s) => s.selectedItem?.props.collection as string | undefined)
+  const list = products.filter((p) => !collection || collection === 'all' || p.collections.some((c) => c.collection.slug === collection))
+  return (
+    <FieldLabel label={t('Products')}>
+      <div className="puck-products">
+        {list.map((p) => (
+          <button key={p.id} type="button" className="puck-product" onClick={() => onEdit({ product: p })}>
+            {p.images[0] ? <img src={p.images[0].url} alt="" /> : <span />}
+            <span>{p.name}</span>
+            <small>{p.status === 'ACTIVE' ? formatMoney(p.variants[0]?.price ?? 0) : t('Draft')}</small>
+          </button>
+        ))}
+        <button type="button" className="secondary" onClick={() => onEdit({ collection })}>
+          {t('+ Add product')}
+        </button>
+      </div>
+    </FieldLabel>
+  )
+}
+
+// left "Blocks" list in groups (Elementor-style); app blocks fall into Puck's "Other"
+const CATEGORIES: Record<string, { title: string; components: string[] }> = {
+  basics: { title: 'Basics', components: ['Hero', 'ImageWithText', 'RichText', 'Banner', 'Columns', 'Card', 'Gallery', 'Video', 'Map', 'Synced', 'Spacer'] },
+  products: { title: 'Products', components: ['ProductGrid', 'CollectionList', 'Lookbook', 'ProductMain', 'CollectionMain', 'ProductMetafields', 'CollectionMetafields', 'Metaobjects'] },
+  interactive: { title: 'Interactive', components: ['Slideshow', 'Tabs', 'FAQ', 'BeforeAfter', 'Stats', 'Countdown', 'Features', 'Testimonials', 'LogoList'] },
+  threeD: { title: '3D', components: ['Model3D', 'Spline3D'] },
+  layout: { title: 'Header & footer', components: ['SiteHeader', 'SiteFooter'] },
+}
+
+function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: string, up?: Upload, extra: Record<string, FieldMap> = {}): Config {
   const vars = accentVars(accent)
   const sections = createSections(ctx)
   return {
+    categories: Object.fromEntries(
+      Object.entries(CATEGORIES).map(([key, c]) => [key, { title: t(c.title), components: c.components.filter((type) => sections[type]) }]),
+    ),
     components: Object.fromEntries(
       Object.entries(sections).map(([type, s]) => [
         type,
-        { label: t(s.label), fields: translateFields(s.fields, up), defaultProps: s.defaultProps, render: s.render },
+        { label: t(s.label), fields: { ...translateFields(s.fields, up), ...extra[type] }, defaultProps: s.defaultProps, render: s.render },
       ]),
     ),
     root: {
@@ -96,7 +149,12 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
   const [dirty, setDirty] = useState(false)
   // bumps when the draft is replaced from outside Puck (load/restore) so Puck remounts with it
   const [rev, setRev] = useState(0)
+  // product opened in the quick editor from the canvas
+  const [quick, setQuick] = useState<QuickTarget | null>(null)
+  // block image being replaced from the canvas
+  const [image, setImage] = useState<ImageTarget | null>(null)
 
+  const pagesQuery = useQuery<PageSummary[]>(['pages', store.slug], () => apiRequest(`/stores/${store.slug}/pages`, { token }), { initialData: [] })
   const pageQuery = useQuery<PageDetail | null>(['page', param], () => apiRequest(base, { token }), { initialData: null })
   const productsQuery = useQuery<Product[]>(['products', store.slug], () => apiRequest(`/stores/${store.slug}/products`, { token }), {
     initialData: [],
@@ -111,6 +169,8 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
   const metafieldsQuery = useQuery<CustomField[]>(['metafields', store.slug], () => apiRequest(`/stores/${store.slug}/metafields`), { initialData: [] })
   const collectionFieldsQuery = useQuery<CustomField[]>(['metafields', store.slug, 'COLLECTION'], () => apiRequest(`/stores/${store.slug}/metafields?owner=COLLECTION`), { initialData: [] })
   const metaobjectsQuery = useQuery<MetaobjectType[]>(['metaobjects', store.slug], () => apiRequest(`/stores/${store.slug}/metaobjects`), { initialData: [] })
+  // Library "Saved blocks": also what Synced blocks show
+  const savedQuery = useQuery<Saved[]>(['saved-blocks', store.slug], () => apiRequest(`/stores/${store.slug}/saved-blocks`, { token }), { initialData: [] })
 
   // product / collection templates preview with a sample: the first active product / a collection that has products
   const slug = pageQuery.data?.slug
@@ -128,15 +188,52 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         money: (amount) => formatMoney(amount, store.currency),
         apps: appsQuery.data,
         shop: store.slug,
+        store: { name: store.name, logoUrl: store.theme?.logoUrl },
         t,
         metafields: metafieldsQuery.data,
         collectionMetafields: collectionFieldsQuery.data,
         metaobjects: metaobjectsQuery.data,
+        savedBlocks: savedQuery.data,
         editor: true,
-      }, store.theme?.accent, { slug: store.slug, token, notify })
+        imageTools: (blockId, prop, list) => <ImageButton blockId={blockId} prop={prop} list={list} onOpen={setImage} />,
+        productTools: (product, collection) =>
+          product ? (
+            <QuickButton
+              className="sec-quick-edit"
+              label={`✎ ${t('Edit product')}`}
+              onClick={() => setQuick({ product: productsQuery.data.find((x) => x.id === product.id) })}
+            />
+          ) : (
+            <QuickButton className="sec-quick-add" label={t('+ Add product')} onClick={() => setQuick({ collection })} />
+          ),
+      }, store.theme?.accent, { slug: store.slug, token, notify }, {
+        ProductGrid: {
+          products: { type: 'custom', label: t('Products'), render: () => <ProductsField products={productsQuery.data} onEdit={setQuick} /> },
+        } as unknown as FieldMap,
+      })
     },
     // notify is left out on purpose: a new function each render would remount Puck's config
-    [slug, productsQuery.data, collectionsQuery.data, appsQuery.data, metafieldsQuery.data, collectionFieldsQuery.data, metaobjectsQuery.data, store.currency, store.slug, store.theme?.accent, token],
+    [slug, productsQuery.data, collectionsQuery.data, appsQuery.data, metafieldsQuery.data, collectionFieldsQuery.data, metaobjectsQuery.data, savedQuery.data, store.currency, store.slug, store.name, store.theme?.logoUrl, store.theme?.accent, token],
+  )
+
+  // left rail: Blocks, Outline, then the AI assistant that edits this page from chat
+  const plugins = useMemo(
+    () => [
+      ...PLUGINS,
+      {
+        name: 'library',
+        label: t('Library'),
+        icon: <LayoutTemplate />,
+        render: () => <LibraryPanel slug={store.slug} token={token} config={config} notify={notify} saved={savedQuery} />,
+      },
+      {
+        name: 'ai-chat',
+        label: t('AI assistant'),
+        icon: <Sparkles />,
+        render: () => <AiChatPanel pageId={String(param)} slug={store.slug} token={token} config={config} />,
+      },
+    ],
+    [param, store.slug, token, config],
   )
 
   const onPage = (page: PageDetail, message: string) => {
@@ -172,18 +269,46 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
   // wait for the apps too: Puck needs their block types before it reads a page that uses them
   if (!page || appsQuery.isLoading) return <div className="empty">{t('Loading editor...')}</div>
 
+  // where a shopper sees this page (templates: the sample product / collection the canvas previews)
+  const sample = productsQuery.data.find((p) => p.status === 'ACTIVE' && p.variants.length > 0)
+  const customerPath =
+    page.slug === 'home' || page.slug === LAYOUT_SLUGS.header || page.slug === LAYOUT_SLUGS.footer ? ''
+    : page.slug === TEMPLATE_SLUGS.product ? (sample ? `products/${sample.id}` : '')
+    : page.slug === TEMPLATE_SLUGS.collection ? `collections/${collectionsQuery.data[0]?.slug ?? 'all'}`
+    : `pages/${page.slug}`
   const busy = saveMutation.isPending || publishMutation.isPending || restoreMutation.isPending
 
   return (
-    <div className="builder-screen">
+    <div className="builder-screen embedded">
+      {image ? (
+        <ImagePickerDialog
+          slug={store.slug}
+          token={token}
+          target={image}
+          products={productsQuery.data}
+          notify={notify}
+          onClose={() => setImage(null)}
+        />
+      ) : null}
+      {quick ? (
+        <QuickProductDialog
+          slug={store.slug}
+          token={token}
+          target={quick}
+          collections={collectionsQuery.data}
+          notify={notify}
+          onClose={() => setQuick(null)}
+          onSaved={() => productsQuery.refetch()}
+        />
+      ) : null}
       <Puck
         key={`${page.id}-${rev}`}
         config={config}
         data={page.draft as Data}
         headerTitle={page.title}
-        headerPath={page.slug === 'home' ? '/' : `/pages/${page.slug}`}
+        headerPath={page.slug === 'home' ? '/' : page.slug === LAYOUT_SLUGS.header ? t('Header of every page') : page.slug === LAYOUT_SLUGS.footer ? t('Footer of every page') : `/pages/${page.slug}`}
         viewports={VIEWPORTS}
-        plugins={PLUGINS}
+        plugins={plugins}
         dictionary={puckDictionary}
         height="100%"
         onChange={() => setDirty(true)}
@@ -197,8 +322,27 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         }}
         renderHeaderActions={({ state }) => (
           <div className="builder-actions">
-            <a className="builder-exit" href="#/pages">
-              {t('← Exit')}
+            <select
+              aria-label={t('Page')}
+              value={page.id}
+              onChange={(e) => {
+                if (!dirty || confirm(t('Leave without saving your changes?'))) location.hash = `#/pages/${e.target.value}`
+              }}
+            >
+              {pagesQuery.data.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+            <a
+              className="btn secondary"
+              href={storefrontUrl(store, customerPath)}
+              target="_blank"
+              rel="noreferrer"
+              title={t('Opens the store as a shopper sees it: the published version, not this draft')}
+            >
+              {t('View as customer')} ↗
             </a>
             <span className={page.publishedVersion ? 'badge success' : 'badge'}>
               {page.publishedVersion ? t('Live v{version}', { version: page.publishedVersion.version }) : t('Not published')}

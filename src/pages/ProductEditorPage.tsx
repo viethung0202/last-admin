@@ -1,21 +1,15 @@
 import { useEffect, useState } from 'react'
-import type { KeyboardEvent } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatMoney } from '../lib/format'
 import { t } from '../lib/i18n'
+import { AiDescribeButton } from '../builder/AiDescribe'
 import { UploadButton } from '../lib/upload'
+import { ModelField } from '../builder/ModelField'
 import { CustomFieldInput } from '../components/CustomFieldInput'
+import { VariantsEditor, blankRow } from '../components/VariantsEditor'
+import type { Option, Row } from '../components/VariantsEditor'
 import type { Collection, MetafieldDefinition, PageProps, Product, ProductCategory, ProductStatus } from '../lib/types'
 
-type Row = {
-  id?: string
-  sku: string
-  price: string
-  compareAtPrice: string
-  stock: string
-  optionValues: Record<string, string>
-}
-type Option = { name: string; values: string[] }
 type Form = {
   name: string
   description: string
@@ -28,12 +22,12 @@ type Form = {
   categorySlug: string
   collectionIds: string[]
   images: Array<{ url: string; alt: string }>
+  modelUrl: string
   options: Option[]
   variants: Row[]
   metafields: Record<string, string | number | boolean>
 }
 
-const blankRow = (): Row => ({ sku: '', price: '', compareAtPrice: '', stock: '0', optionValues: {} })
 const emptyForm: Form = {
   name: '',
   description: '',
@@ -46,6 +40,7 @@ const emptyForm: Form = {
   categorySlug: '',
   collectionIds: [],
   images: [],
+  modelUrl: '',
   options: [],
   variants: [blankRow()],
   metafields: {},
@@ -64,6 +59,7 @@ function toForm(p: Product): Form {
     categorySlug: p.category?.slug ?? '',
     collectionIds: p.collections.map((c) => c.collection.id),
     images: p.images.map((i) => ({ url: i.url, alt: i.alt ?? '' })),
+    modelUrl: p.modelUrl ?? '',
     options: p.options.map((o) => ({ name: o.name, values: o.values.map((v) => v.value) })),
     variants: p.variants.map((v) => ({
       id: v.id,
@@ -91,6 +87,7 @@ function toBody(f: Form, fields: MetafieldDefinition[]) {
     categorySlug: f.categorySlug || null,
     collectionIds: f.collectionIds,
     images: f.images.filter((i) => i.url.trim()).map((i) => ({ url: i.url.trim(), alt: i.alt })),
+    modelUrl: f.modelUrl.trim() || null,
     options: f.options.filter((o) => o.name.trim() && o.values.length > 0),
     variants: f.variants.map((v) => ({
       id: v.id,
@@ -104,30 +101,10 @@ function toBody(f: Form, fields: MetafieldDefinition[]) {
   }
 }
 
-// One variant per combination of option values. Rows whose combination survives keep their
-// id/price/stock; new combinations start from the first row's price.
-function rebuildVariants(options: Option[], old: Row[]): Row[] {
-  const usable = options.filter((o) => o.name.trim() && o.values.length > 0)
-  if (usable.length === 0) return [old[0] ?? blankRow()].map((r) => ({ ...r, optionValues: {} }))
-  let combos: Array<Record<string, string>> = [{}]
-  for (const option of usable) {
-    combos = combos.flatMap((c) => option.values.map((value) => ({ ...c, [option.name]: value })))
-  }
-  const key = (c: Record<string, string>) => JSON.stringify(usable.map((o) => c[o.name]))
-  const byKey = new Map(old.map((r) => [key(r.optionValues), r]))
-  return combos.map((combo) => {
-    const found = byKey.get(key(combo))
-    return found
-      ? { ...found, optionValues: combo }
-      : { ...blankRow(), price: old[0]?.price ?? '', optionValues: combo }
-  })
-}
-
 export function ProductEditorPage({ store, token, notify, param }: PageProps) {
   const isNew = !param || param === 'new'
   const base = `/stores/${store.slug}`
   const [form, setForm] = useState<Form>(emptyForm)
-  const [valueDraft, setValueDraft] = useState<string[]>([])
   const [imageUrl, setImageUrl] = useState('')
   const [newCollection, setNewCollection] = useState('')
 
@@ -192,23 +169,9 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
   )
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }))
-  const setOptions = (options: Option[]) =>
-    setForm((f) => ({ ...f, options, variants: rebuildVariants(options, f.variants) }))
   const setRow = (index: number, patch: Partial<Row>) =>
     setForm((f) => ({ ...f, variants: f.variants.map((r, i) => (i === index ? { ...r, ...patch } : r)) }))
 
-  function addValue(index: number) {
-    const value = (valueDraft[index] ?? '').trim()
-    if (!value || form.options[index].values.includes(value)) return
-    setOptions(form.options.map((o, i) => (i === index ? { ...o, values: [...o.values, value] } : o)))
-    setValueDraft((d) => d.map((v, i) => (i === index ? '' : v)))
-  }
-  function onValueKey(event: KeyboardEvent, index: number) {
-    if (event.key === 'Enter' || event.key === ',') {
-      event.preventDefault()
-      addValue(index)
-    }
-  }
   function moveImage(index: number, delta: number) {
     const images = [...form.images]
     const [item] = images.splice(index, 1)
@@ -259,9 +222,20 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
               {t('Title')}
               <input value={form.name} onChange={(e) => set('name', e.target.value)} placeholder={t('Short sleeve t-shirt')} />
             </label>
-            <label>
-              {t('Description')}
-              <textarea value={form.description} onChange={(e) => set('description', e.target.value)} />
+            <label htmlFor="product-description">
+              <span className="label-row">
+                {t('Description')}
+                <AiDescribeButton
+                  slug={store.slug}
+                  token={token}
+                  name={form.name}
+                  collections={collectionsQuery.data.filter((c) => form.collectionIds.includes(c.id)).map((c) => c.name)}
+                  price={form.variants[0]?.price}
+                  onText={(text) => set('description', text)}
+                  notify={notify}
+                />
+              </span>
+              <textarea id="product-description" value={form.description} onChange={(e) => set('description', e.target.value)} />
             </label>
           </div>
 
@@ -334,6 +308,7 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
               <UploadButton slug={store.slug} token={token} onUploaded={(url) => set('images', [...form.images, { url, alt: '' }])} onError={notify} />
             </div>
             <span className="muted">{t('The first image is the cover.')}</span>
+            <ModelField slug={store.slug} token={token} value={form.modelUrl} onChange={(url) => set('modelUrl', url)} notify={notify} />
           </div>
 
           {single ? (
@@ -366,101 +341,7 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
 
           <div className="panel form-grid">
             <h3 className="card-title">{t('Variants')}</h3>
-            {form.options.map((option, index) => (
-              <div className="option-card" key={index}>
-                <div className="inline-form">
-                  <input
-                    value={option.name}
-                    placeholder={t('Option name (Size, Color…)')}
-                    aria-label={t('Option name')}
-                    onChange={(e) => setOptions(form.options.map((o, i) => (i === index ? { ...o, name: e.target.value } : o)))}
-                  />
-                  <button type="button" className="danger" onClick={() => setOptions(form.options.filter((_, i) => i !== index))}>
-                    {t('Remove')}
-                  </button>
-                </div>
-                <div className="chips">
-                  {option.values.map((value) => (
-                    <span className="chip" key={value}>
-                      {value}
-                      <button
-                        type="button"
-                        aria-label={t('Remove {value}', { value })}
-                        onClick={() =>
-                          setOptions(
-                            form.options.map((o, i) =>
-                              i === index ? { ...o, values: o.values.filter((v) => v !== value) } : o,
-                            ),
-                          )
-                        }
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                  <input
-                    className="chip-input"
-                    value={valueDraft[index] ?? ''}
-                    placeholder={t('Add value, press Enter')}
-                    aria-label={t('Option value')}
-                    onChange={(e) => setValueDraft((d) => Object.assign([...d], { [index]: e.target.value }))}
-                    onKeyDown={(e) => onValueKey(e, index)}
-                    onBlur={() => addValue(index)}
-                  />
-                </div>
-              </div>
-            ))}
-            {form.options.length < 3 ? (
-              <button
-                type="button"
-                className="secondary fit"
-                onClick={() => {
-                  // the single "Default" row has no option values; the first real option rebuilds it
-                  setOptions([...form.options, { name: '', values: [] }])
-                }}
-              >
-                + {t('Add option')}
-              </button>
-            ) : null}
-            {!single ? (
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t('Variant')}</th>
-                    <th>{t('Price')}</th>
-                    <th>{t('Compare-at')}</th>
-                    <th>{t('Quantity')}</th>
-                    <th>SKU</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {form.variants.map((row, index) => (
-                    <tr key={Object.values(row.optionValues).join('/') || index}>
-                      <td>{Object.values(row.optionValues).join(' / ') || t('Default')}</td>
-                      <td>
-                        <input inputMode="decimal" value={row.price} aria-label={t('Variant price')} onChange={(e) => setRow(index, { price: e.target.value })} />
-                      </td>
-                      <td>
-                        <input
-                          inputMode="decimal"
-                          value={row.compareAtPrice}
-                          aria-label={t('Variant compare-at price')}
-                          onChange={(e) => setRow(index, { compareAtPrice: e.target.value })}
-                        />
-                      </td>
-                      <td>
-                        <input inputMode="numeric" value={row.stock} aria-label={t('Variant quantity')} onChange={(e) => setRow(index, { stock: e.target.value })} />
-                      </td>
-                      <td>
-                        <input value={row.sku} aria-label={t('Variant SKU')} onChange={(e) => setRow(index, { sku: e.target.value })} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <span className="muted">{t('Add options like size or color to create variants with their own price and stock.')}</span>
-            )}
+            <VariantsEditor options={form.options} variants={form.variants} onChange={(options, variants) => setForm((f) => ({ ...f, options, variants }))} sku />
           </div>
 
           {fieldsQuery.data.length > 0 ? (

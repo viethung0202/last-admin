@@ -1,12 +1,22 @@
 import { useEffect, useState } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
-import type { AiJob, PageProps, PageSummary, Store, TemplateSummary } from '../lib/types'
-import { ThemeSettings } from './ThemeSettings'
-import { starterHome, starterTemplate, TEMPLATE_SLUGS } from '../builder/sections'
+import type { AiJob, PageDetail, PageProps, PageSummary, TemplateSummary } from '../lib/types'
+import { LAYOUT_SLUGS, starterHome, starterLayout, starterTemplate, TEMPLATE_SLUGS } from '../builder/sections'
 import { t } from '../lib/i18n'
 
-export function PagesPage({ store, token, notify, onStoreUpdated }: PageProps & { onStoreUpdated: (store: Store) => void }) {
+// Page Builder menu lands straight in the editor: the home page, or the page list when there is none yet
+export function OpenHomeEditor({ store, token }: PageProps) {
+  const query = useQuery<PageSummary[] | null>(['pages', store.slug], () => apiRequest(`/stores/${store.slug}/pages`, { token }), { initialData: null })
+  useEffect(() => {
+    if (!query.data) return
+    const home = query.data.find((p) => p.slug === 'home')
+    location.replace(home ? `#/pages/${home.id}` : '#/pagelist')
+  }, [query.data])
+  return <div className="empty">{query.error ?? t('Loading editor...')}</div>
+}
+
+export function PagesPage({ store, token, notify }: PageProps) {
   const base = `/stores/${store.slug}/pages`
   const [title, setTitle] = useState('')
   const [templateId, setTemplateId] = useState('')
@@ -69,6 +79,14 @@ export function PagesPage({ store, token, notify, onStoreUpdated }: PageProps & 
   const hasHome = query.data.some((p) => p.slug === 'home')
   const hasProduct = query.data.some((p) => p.slug === TEMPLATE_SLUGS.product)
   const hasCollection = query.data.some((p) => p.slug === TEMPLATE_SLUGS.collection)
+  // the new header / footer starts with the home page's colours and font, so it matches the shop
+  async function createLayout(kind: 'header' | 'footer') {
+    const home = query.data.find((p) => p.slug === 'home')
+    const look = home ? await apiRequest<PageDetail>(`/stores/${store.slug}/pages/${home.id}`, { token }).then((d) => (d.draft as { root?: { props?: Record<string, unknown> } }).root?.props, () => undefined) : undefined
+    const data = starterLayout(kind, t)
+    await createMutation.mutate({ title: t(kind === 'header' ? 'Header' : 'Footer'), slug: LAYOUT_SLUGS[kind], data: { ...data, root: { props: { ...data.root.props, ...look } } } }).catch(() => undefined)
+  }
+  const missingLayouts = (['header', 'footer'] as const).filter((kind) => !query.data.some((p) => p.slug === LAYOUT_SLUGS[kind]))
 
   return (
     <section className="page">
@@ -95,6 +113,12 @@ export function PagesPage({ store, token, notify, onStoreUpdated }: PageProps & 
             {t('Customize collection page')}
           </button>
         ) : null}
+        {/* drag-and-drop header / footer: replace the Theme settings ones once published */}
+        {query.isLoading ? null : missingLayouts.map((kind) => (
+          <button key={kind} type="button" className="secondary" disabled={createMutation.isPending} onClick={() => void createLayout(kind)}>
+            {t(kind === 'header' ? 'Customize header' : 'Customize footer')}
+          </button>
+        ))}
         </div>
       </div>
       <form
@@ -192,6 +216,8 @@ export function PagesPage({ store, token, notify, onStoreUpdated }: PageProps & 
                   {p.slug === 'home' ? '/'
                     : p.slug === TEMPLATE_SLUGS.product ? t('Template: every product page')
                     : p.slug === TEMPLATE_SLUGS.collection ? t('Template: every collection page')
+                    : p.slug === LAYOUT_SLUGS.header ? t('Header of every page')
+                    : p.slug === LAYOUT_SLUGS.footer ? t('Footer of every page')
                     : `#/pages/${p.slug}`}
                 </td>
                 <td>
@@ -223,7 +249,6 @@ export function PagesPage({ store, token, notify, onStoreUpdated }: PageProps & 
           <div className="empty">{t('No pages yet. Customize your home page or add a page like "About us".')}</div>
         ) : null}
       </div>
-      <ThemeSettings {...{ store, token, notify, onStoreUpdated }} />
     </section>
   )
 }

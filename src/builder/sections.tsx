@@ -5,17 +5,19 @@
 // render = canvas preview); the storefront renders published JSON with renderPage()
 // and never loads Puck. Page JSON = { root: { props }, content: [{ type, props }] }.
 // Nested blocks: a 'slot' field holds child sections ({ type, props }[]) inside a prop, e.g. Columns.items.
-import { Fragment, useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { createElement, Fragment, useEffect, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import './sections.css'
 
 type Item = { id: string; name: string }
 export type SectionProduct = Item & {
   status?: string
+  description?: string | null
   images: Array<{ url: string; alt: string | null }>
   variants: Array<{ price: string; compareAtPrice?: string | null; stock: number }>
   collections: Array<{ collection: { id: string; slug: string } }>
   metafields?: Record<string, unknown>
+  modelUrl?: string | null
 }
 export type SectionCollection = Item & { slug: string; metafields?: Record<string, unknown> }
 // custom data (Settings -> Custom data): product metafield definitions and metaobject types with their entries
@@ -38,6 +40,14 @@ export type SectionContext = {
   metaobjects?: MetaobjectType[]
   // admin canvas: show hints where the storefront would render nothing
   editor?: boolean
+  // the store's name and Theme settings logo, for the header / footer blocks
+  store?: { name: string; logoUrl?: string | null }
+  // the store's saved blocks (editor Library): a "Synced block" shows one of them, so editing it changes every page
+  savedBlocks?: Array<{ id: string; name: string; data: { type: string; props: Record<string, unknown> } }>
+  // admin canvas: quick edit button on a product, or "add product" (no product) under a grid of that collection
+  productTools?: (product?: SectionProduct, collection?: string) => ReactNode
+  // admin canvas: "change image" button for an image prop of a block (list = images[index].imageUrl style props)
+  imageTools?: (blockId: string, prop: string, list?: { key: string; index: number }) => ReactNode
   // product / collection templates (pages with slug "product" / "collection"): what the shopper is viewing
   // (the editor previews with a sample), and the storefront's own product / collection view for the Main blocks
   current?: { product?: SectionProduct; collection?: SectionCollection }
@@ -46,6 +56,8 @@ export type SectionContext = {
 
 // pages with these slugs are templates for every product / collection page
 export const TEMPLATE_SLUGS = { product: 'product', collection: 'collection' } as const
+// pages with these slugs replace the storefront's header / footer on every page once published
+export const LAYOUT_SLUGS = { header: 'header', footer: 'footer' } as const
 
 // Third-party app blocks (Shopify "theme app extensions"), declared by the app, validated by
 // backend/src/apps/app-blocks.ts. Page JSON type: App__<app handle>__<block handle>.
@@ -60,6 +72,10 @@ export type Field =
   | { type: 'number'; label: string; min?: number; max?: number }
   | { type: 'select' | 'radio'; label: string; options: Option[] }
   | { type: 'slot'; label: string; allow: string[] }
+  // a group of fields saved as one object prop (every block's `style`)
+  | { type: 'object'; label: string; objectFields: Record<string, Field> }
+  // a list of small items (FAQ questions, quotes, gallery images): Puck edits them as rows
+  | { type: 'array'; label: string; arrayFields: Record<string, Field>; defaultItemProps: Record<string, unknown>; getItemSummary?: (item: any, index?: number) => string }
 
 export type SectionDef = {
   label: string
@@ -83,12 +99,150 @@ const safeSrc = (url: unknown) => (typeof url === 'string' && /^https?:\/\//i.te
 const safeHref = (url: unknown) =>
   typeof url === 'string' && /^(#\/|\/(?!\/)|https?:\/\/|mailto:)/i.test(url) ? url : undefined
 
+// list props come from JSON that the AI or an old draft wrote: only objects survive, at most `max`
+const items = (value: unknown, max = 24): Array<Record<string, unknown>> =>
+  (Array.isArray(value) ? value : []).filter((x) => x && typeof x === 'object').slice(0, max)
+const str = (value: unknown) => (typeof value === 'string' ? value : '')
+
+// YouTube / Vimeo page URL -> privacy-friendly embed URL; anything else is not embedded
+export function videoEmbed(url: unknown): string | undefined {
+  const u = str(url)
+  const yt = u.match(/^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/)
+  if (yt) return `https://www.youtube-nocookie.com/embed/${yt[1]}`
+  const vimeo = u.match(/^https:\/\/(?:www\.)?vimeo\.com\/(\d{1,12})/)
+  return vimeo ? `https://player.vimeo.com/video/${vimeo[1]}` : undefined
+}
+
+// 3D: Google's <model-viewer> (what Shopify uses for 3D product media) for .glb/.gltf files,
+// and Spline scenes embedded like a video
+const MODEL_VIEWER = 'https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js'
+export const SAMPLE_MODEL = 'https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Assets@main/Models/SheenChair/glTF-Binary/SheenChair.glb'
+export function modelSrc(url: unknown): string | undefined {
+  const u = str(url).trim()
+  return /^https:\/\/[^\s"'<>]+\.(glb|gltf)(\?[^\s"'<>]*)?$/i.test(u) ? u : undefined
+}
+export function splineSrc(url: unknown): string | undefined {
+  const u = str(url).trim()
+  return /^https:\/\/(my|prod)\.spline\.design\/[\w./-]+$/.test(u) ? u : undefined
+}
+// custom elements are registered per window, so the editor canvas iframe loads its own copy of the script
+function loadModelViewer(el: Element | null) {
+  const doc = el?.ownerDocument
+  if (!doc || doc.querySelector(`script[src="${MODEL_VIEWER}"]`)) return
+  const script = doc.createElement('script')
+  script.type = 'module'
+  script.src = MODEL_VIEWER
+  doc.head.appendChild(script)
+}
+
+// <model-viewer> with the shared look; `interactive` adds drag/zoom (off in the editor so clicks select the block)
+export function ModelViewer({ src, alt, interactive, rotate = true }: { src: string; alt: string; interactive: boolean; rotate?: boolean }) {
+  return createElement('model-viewer', {
+    ref: loadModelViewer,
+    src,
+    alt,
+    'camera-controls': interactive ? '' : undefined,
+    'disable-zoom': interactive ? undefined : '',
+    'auto-rotate': rotate ? '' : undefined,
+    'auto-rotate-delay': 0,
+    'rotation-per-second': '24deg',
+    'shadow-intensity': 1,
+    exposure: 1.05,
+    'interaction-prompt': 'none',
+    ar: interactive ? '' : undefined,
+    'ar-modes': 'webxr scene-viewer quick-look',
+    loading: 'lazy',
+  })
+}
+
+// "3D effects" on the page: cards tilt toward the mouse (the CSS reads --rx/--ry), hero and images get depth on scroll
+const TILT = '.sec-card, .card, .sec-card-block, .sec-quote, .sec-gallery-item'
+function tiltCards(el: HTMLDivElement | null) {
+  if (!el || el.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const cardOf = (e: PointerEvent) => (e.target instanceof Element ? (e.target.closest(TILT) as HTMLElement | null) : null)
+  const move = (e: PointerEvent) => {
+    const card = cardOf(e)
+    if (!card || e.pointerType !== 'mouse') return
+    const r = card.getBoundingClientRect()
+    card.style.setProperty('--rx', `${(((e.clientY - r.top) / r.height) - 0.5) * -12}deg`)
+    card.style.setProperty('--ry', `${(((e.clientX - r.left) / r.width) - 0.5) * 12}deg`)
+  }
+  const out = (e: PointerEvent) => {
+    const card = cardOf(e)
+    if (card && !(e.relatedTarget instanceof Node && card.contains(e.relatedTarget))) {
+      card.style.removeProperty('--rx')
+      card.style.removeProperty('--ry')
+    }
+  }
+  el.addEventListener('pointermove', move)
+  el.addEventListener('pointerout', out)
+  return () => {
+    el.removeEventListener('pointermove', move)
+    el.removeEventListener('pointerout', out)
+  }
+}
+
 const opts = (...values: string[]) => values.map((v) => ({ label: v[0].toUpperCase() + v.slice(1), value: v }))
 const paragraphs = (text: unknown) =>
   String(text ?? '')
     .split(/\n\s*\n/)
     .filter((p) => p.trim())
     .map((p, i) => <p key={i}>{p}</p>)
+
+// Every block's "Style" group (Elementor/Divi "Advanced" tab): spacing, background, alignment, width,
+// hide per device, entrance animation. Values become classes on a wrapper (.sec-style in sections.css).
+const STYLE_OPTIONS = {
+  spaceTop: ['auto', 'none', 'small', 'large'],
+  spaceBottom: ['auto', 'none', 'small', 'large'],
+  background: ['none', 'surface', 'accent', 'dark'],
+  align: ['auto', 'left', 'center', 'right'],
+  width: ['auto', 'narrow', 'full'],
+  hide: ['none', 'mobile', 'desktop'],
+  animation: ['none', 'fade', 'slide-up', 'zoom', 'slide-left', 'slide-right'],
+} as const
+const STYLE_LABELS: Record<keyof typeof STYLE_OPTIONS, string> = {
+  spaceTop: 'Space above', spaceBottom: 'Space below', background: 'Background', align: 'Text alignment',
+  width: 'Width', hide: 'Hide on', animation: 'Entrance animation',
+}
+export const STYLE_DEFAULTS = Object.fromEntries(Object.entries(STYLE_OPTIONS).map(([k, v]) => [k, v[0]]))
+const STYLE_FIELD = {
+  type: 'object',
+  label: 'Style',
+  objectFields: {
+    ...Object.fromEntries(
+      Object.entries(STYLE_OPTIONS).map(([k, v]) => [
+        k,
+        { type: v.length > 3 ? 'select' : 'radio', label: STYLE_LABELS[k as keyof typeof STYLE_OPTIONS], options: opts(...v) } as Field,
+      ]),
+    ),
+    imageUrl: { type: 'text', label: 'Background image URL' },
+  },
+} satisfies Field
+const STYLE_CLASS: Record<keyof typeof STYLE_OPTIONS, string> = { spaceTop: 'st', spaceBottom: 'sb', background: 'bg', align: 'al', width: 'w', hide: 'hide', animation: 'anim' }
+
+// wraps a block in its style classes; nothing changes for a block left on the defaults
+function styled(style: unknown, node: ReactNode): ReactNode {
+  const s = (style && typeof style === 'object' ? style : {}) as Record<string, unknown>
+  const classes = Object.entries(STYLE_OPTIONS)
+    .filter(([k, v]) => s[k] !== v[0] && (v as readonly unknown[]).includes(s[k]))
+    .map(([k]) => `${STYLE_CLASS[k as keyof typeof STYLE_OPTIONS]}-${s[k]}`)
+  const image = safeSrc(s.imageUrl)
+  if (image) classes.push('bg-image')
+  if (!classes.length) return node
+  // React sets the value with style.setProperty, so a URL cannot add other declarations
+  return (
+    <div className={`sec-style ${classes.join(' ')}`} style={image ? ({ '--sec-style-image': `url(${JSON.stringify(image)})` } as CSSProperties) : undefined}>
+      {node}
+    </div>
+  )
+}
+const withStyle = (defs: Record<string, SectionDef>): Record<string, SectionDef> =>
+  Object.fromEntries(
+    Object.entries(defs).map(([type, d]) => [
+      type,
+      { ...d, fields: { ...d.fields, style: STYLE_FIELD }, defaultProps: { ...d.defaultProps, style: STYLE_DEFAULTS }, render: (p) => styled(p.style, d.render(p)) },
+    ]),
+  )
 
 function Button({ label, href, light }: { label?: string; href?: unknown; light?: boolean }) {
   const safe = safeHref(href)
@@ -183,16 +337,139 @@ function SimpleCard({ product, money }: { product: SectionProduct; money: Sectio
   )
 }
 
+// ---- interactive blocks: small components (hooks), so they work both in Puck and in renderPage()
+const reducedMotion = (el: Element | null) => !!el?.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// Slideshow: a scroll-snap track (swipe works natively), arrows scroll one slide, optional autoplay
+function Slideshow({ slides, autoplay, height, editor }: { slides: Array<Record<string, unknown>>; autoplay: boolean; height: string; editor?: boolean }) {
+  const track = useRef<HTMLDivElement>(null)
+  const go = (dir: number) => {
+    const el = track.current
+    if (!el) return
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4
+    const left = dir > 0 && end ? 0 : el.scrollLeft + dir * el.clientWidth
+    el.scrollTo({ left, behavior: reducedMotion(el) ? 'auto' : 'smooth' })
+  }
+  useEffect(() => {
+    if (!autoplay || editor || reducedMotion(track.current)) return
+    const id = setInterval(() => go(1), 5000)
+    return () => clearInterval(id)
+  }, [autoplay, editor])
+  return (
+    <div className={`sec-slideshow h-${height}`}>
+      <div className="sec-slides" ref={track}>{slides.map((s, i) => <div key={i} className="sec-slide">{s.node as ReactNode}</div>)}</div>
+      {slides.length > 1 ? (
+        <>
+          <button type="button" className="sec-slide-nav prev" aria-label="Previous" onClick={() => go(-1)}>‹</button>
+          <button type="button" className="sec-slide-nav next" aria-label="Next" onClick={() => go(1)}>›</button>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+function Tabs({ tabs }: { tabs: Array<{ title: string; body: ReactNode }> }) {
+  const [open, setOpen] = useState(0)
+  const current = Math.min(open, tabs.length - 1)
+  return (
+    <div className="sec-tabs">
+      <div role="tablist">
+        {tabs.map((tab, i) => (
+          <button key={i} type="button" role="tab" aria-selected={i === current} onClick={() => setOpen(i)}>
+            {tab.title}
+          </button>
+        ))}
+      </div>
+      {tabs[current] ? <div role="tabpanel" className="sec-tab-panel">{tabs[current].body}</div> : null}
+    </div>
+  )
+}
+
+// Before / after: the "before" image is clipped at the slider position
+function Compare({ before, after, beforeLabel, afterLabel, children }: { before?: string; after?: string; beforeLabel: string; afterLabel: string; children?: ReactNode }) {
+  const [pos, setPos] = useState(50)
+  return (
+    <div className="sec-compare" style={{ '--pos': `${pos}%` } as CSSProperties}>
+      {after ? <img src={after} alt={afterLabel} /> : <div className="sec-placeholder" />}
+      <div className="sec-compare-before">{before ? <img src={before} alt={beforeLabel} /> : <div className="sec-placeholder" />}</div>
+      {beforeLabel ? <span className="sec-compare-tag before">{beforeLabel}</span> : null}
+      {afterLabel ? <span className="sec-compare-tag after">{afterLabel}</span> : null}
+      <input type="range" min={0} max={100} value={pos} aria-label={`${beforeLabel} / ${afterLabel}`} onChange={(e) => setPos(Number(e.target.value))} />
+      {children}
+    </div>
+  )
+}
+
+// number that counts up once it scrolls into view
+function CountUp({ value }: { value: number }) {
+  const [shown, setShown] = useState(value)
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    const win = el?.ownerDocument.defaultView
+    if (!el || !win || reducedMotion(el)) return setShown(value)
+    setShown(0)
+    let frame = 0
+    const io = new win.IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      io.disconnect()
+      const start = win.performance.now()
+      const step = (now: number) => {
+        const k = Math.min(1, (now - start) / 1400)
+        setShown(Math.round(value * (1 - (1 - k) ** 3)))
+        if (k < 1) frame = win.requestAnimationFrame(step)
+      }
+      frame = win.requestAnimationFrame(step)
+    })
+    io.observe(el)
+    return () => {
+      io.disconnect()
+      win.cancelAnimationFrame(frame)
+    }
+  }, [value])
+  return <span ref={ref}>{shown.toLocaleString('vi-VN')}</span>
+}
+
+function Countdown({ end, labels, doneText }: { end: number; labels: string[]; doneText: string }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  const left = Math.max(0, Math.floor((end - now) / 1000))
+  if (left === 0) return <p className="sec-countdown-done">{doneText}</p>
+  const parts = [Math.floor(left / 86400), Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60]
+  return (
+    <div className="sec-countdown-clock" role="timer">
+      {parts.map((n, i) => (
+        <div key={i}>
+          <strong>{String(n).padStart(2, '0')}</strong>
+          <span>{labels[i]}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function createSections(ctx: SectionContext): Record<string, SectionDef> {
   const collectionOptions = [
     { label: 'All products', value: 'all' },
     ...ctx.collections.map((c) => ({ label: c.name, value: c.slug })),
   ]
-  const card = (p: SectionProduct) =>
+  const plainCard = (p: SectionProduct) =>
     ctx.renderProduct ? <div key={p.id}>{ctx.renderProduct(p)}</div> : <SimpleCard key={p.id} product={p} money={ctx.money} />
+  const card = (p: SectionProduct) =>
+    ctx.productTools ? (
+      <div key={p.id} className="sec-card-tools">
+        {plainCard(p)}
+        {ctx.productTools(p)}
+      </div>
+    ) : plainCard(p)
 
   const apps = appSections(ctx)
   const tr = ctx.t ?? String
+  const imageTool = (id: unknown, prop = 'imageUrl', list?: { key: string; index: number }) =>
+    ctx.imageTools && typeof id === 'string' ? ctx.imageTools(id, prop, list) : null
   const hint = (text: string) => (ctx.editor ? <p className="sec-block sec-muted">{tr(text)}</p> : null)
   const metafields = ctx.metafields ?? []
   const collectionMetafields = ctx.collectionMetafields ?? []
@@ -203,7 +480,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
     if (rows.length === 0) return hint('No metafield values yet.')
     return (
       <section className="sec-block">
-        {title ? <h2>{String(title)}</h2> : null}
+        {title ? <h2>{title as ReactNode}</h2> : null}
         <dl className="sec-specs">
           {rows.map((f) => (
             <div key={f.key}>
@@ -216,7 +493,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
     )
   }
   const fieldOptions = (defs: CustomField[]) => [{ label: 'All fields', value: 'all' }, ...defs.map((f) => ({ label: f.name, value: f.key }))]
-  return {
+  const all: Record<string, SectionDef> = withStyle({
     Hero: {
       label: 'Hero banner',
       fields: {
@@ -225,6 +502,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         buttonLabel: { type: 'text', label: 'Button label' },
         buttonLink: { type: 'text', label: 'Button link (#/collections/all)' },
         imageUrl: { type: 'text', label: 'Background image URL' },
+        modelUrl: { type: 'text', label: '3D background (.glb link or Spline link)' },
         height: { type: 'radio', label: 'Height', options: opts('small', 'medium', 'large') },
         align: { type: 'radio', label: 'Alignment', options: opts('left', 'center') },
       },
@@ -234,21 +512,31 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         buttonLabel: 'Shop all',
         buttonLink: '#/collections/all',
         imageUrl: '',
+        modelUrl: '',
         height: 'medium',
         align: 'center',
       },
       render: (p) => {
         const img = safeSrc(p.imageUrl)
+        const model = modelSrc(p.modelUrl)
+        const scene = model ? undefined : splineSrc(p.modelUrl)
         return (
           <section
-            className={`sec-hero h-${p.height} a-${p.align}${img ? ' has-image' : ''}`}
+            className={`sec-hero h-${p.height} a-${p.align}${img ? ' has-image' : ''}${model || scene ? ' has-3d' : ''}`}
             style={img ? { backgroundImage: `linear-gradient(var(--sec-overlay),var(--sec-overlay)), url("${img}")` } : undefined}
           >
+            {model || scene ? (
+              <div className="sec-hero-3d">
+                {model ? <ModelViewer src={model} alt="" interactive={!ctx.editor} /> : null}
+                {scene ? <iframe src={scene} title="3D" sandbox="allow-scripts allow-same-origin" loading="lazy" tabIndex={-1} /> : null}
+              </div>
+            ) : null}
             <div>
               <h1>{p.title}</h1>
               {p.subtitle ? <p>{p.subtitle}</p> : null}
               <Button label={p.buttonLabel} href={p.buttonLink} light={Boolean(img)} />
             </div>
+            {imageTool(p.id)}
           </section>
         )
       },
@@ -274,7 +562,10 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       },
       render: (p) => (
         <section className={`sec-iwt img-${p.imagePosition}`}>
-          <div className="sec-iwt-media">{safeSrc(p.imageUrl) ? <img src={safeSrc(p.imageUrl)} alt={p.title ?? ''} /> : null}</div>
+          <div className="sec-iwt-media">
+            {safeSrc(p.imageUrl) ? <img src={safeSrc(p.imageUrl)} alt={typeof p.title === 'string' ? p.title : ''} /> : null}
+            {imageTool(p.id)}
+          </div>
           <div className="sec-iwt-text">
             <h2>{p.title}</h2>
             {paragraphs(p.text)}
@@ -307,8 +598,9 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         collection: { type: 'select', label: 'Collection', options: collectionOptions },
         limit: { type: 'number', label: 'Products to show', min: 1, max: 24 },
         columns: { type: 'radio', label: 'Columns', options: [2, 3, 4].map((n) => ({ label: String(n), value: n })) },
+        layout: { type: 'radio', label: 'Layout', options: [{ label: 'Grid', value: 'grid' }, { label: 'Scroll sideways', value: 'scroll' }] },
       },
-      defaultProps: { title: 'Featured products', collection: 'all', limit: 8, columns: 4 },
+      defaultProps: { title: 'Featured products', collection: 'all', limit: 8, columns: 4, layout: 'grid' },
       render: (p) => {
         const list = ctx.products
           .filter((x) => p.collection === 'all' || x.collections.some((c) => c.collection.slug === p.collection))
@@ -317,7 +609,10 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
           <section className="sec-block">
             {p.title ? <h2>{p.title}</h2> : null}
             {list.length === 0 ? <p className="sec-muted">{(ctx.t ?? String)('No products in this collection yet.')}</p> : null}
-            <div className={`sec-grid cols-${p.columns}`}>{list.map(card)}</div>
+            <div className={`sec-grid cols-${p.columns}${p.layout === 'scroll' ? ' layout-scroll' : ''}`} style={{ '--cols': Number(p.columns) || 4 } as CSSProperties}>
+              {list.map(card)}
+              {ctx.productTools?.(undefined, String(p.collection))}
+            </div>
           </section>
         )
       },
@@ -404,11 +699,243 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       defaultProps: { imageUrl: '', title: 'Card heading', text: 'A short line about this.', buttonLabel: '', buttonLink: '' },
       render: (p) => (
         <div className="sec-card-block">
-          {safeSrc(p.imageUrl) ? <img src={safeSrc(p.imageUrl)} alt={p.title ?? ''} /> : null}
+          {safeSrc(p.imageUrl) ? <img src={safeSrc(p.imageUrl)} alt={typeof p.title === 'string' ? p.title : ''} /> : null}
+          {imageTool(p.id)}
           {p.title ? <h3>{p.title}</h3> : null}
           {paragraphs(p.text)}
           <Button label={p.buttonLabel} href={p.buttonLink} />
         </div>
+      ),
+    },
+
+    FAQ: {
+      label: 'FAQ',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        items: {
+          type: 'array',
+          label: 'Questions',
+          arrayFields: { question: { type: 'text', label: 'Question' }, answer: { type: 'textarea', label: 'Answer' } },
+          defaultItemProps: { question: 'New question', answer: 'The answer.' },
+          getItemSummary: (item) => str(item?.question) || 'Question',
+        },
+      },
+      defaultProps: {
+        title: 'Frequently asked questions',
+        items: [
+          { question: 'How long does delivery take?', answer: 'Usually 2 to 4 days in big cities.' },
+          { question: 'Can I return a product?', answer: 'Yes, within 7 days if it is unused.' },
+        ],
+      },
+      render: (p) => (
+        <section className="sec-block sec-faq">
+          {p.title ? <h2>{p.title}</h2> : null}
+          {items(p.items).map((item, i) => (
+            <details key={i} open={i === 0}>
+              <summary>{str(item.question)}</summary>
+              {paragraphs(item.answer)}
+            </details>
+          ))}
+        </section>
+      ),
+    },
+
+    Testimonials: {
+      label: 'Testimonials',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        items: {
+          type: 'array',
+          label: 'Quotes',
+          arrayFields: { quote: { type: 'textarea', label: 'Quote' }, name: { type: 'text', label: 'Name' }, role: { type: 'text', label: 'Role (optional)' } },
+          defaultItemProps: { quote: 'Lovely products and quick delivery.', name: 'Customer', role: '' },
+          getItemSummary: (item) => str(item?.name) || 'Quote',
+        },
+        columns: { type: 'radio', label: 'Columns', options: [1, 2, 3].map((n) => ({ label: String(n), value: n })) },
+      },
+      defaultProps: {
+        title: 'What our customers say',
+        items: [
+          { quote: 'Beautiful quality, I keep coming back.', name: 'Lan Anh', role: 'Hà Nội' },
+          { quote: 'Fast delivery and the packaging was lovely.', name: 'Minh Tú', role: 'TP.HCM' },
+          { quote: 'Exactly as in the photos. Will order again.', name: 'Quốc Bảo', role: 'Đà Nẵng' },
+        ],
+        columns: 3,
+      },
+      render: (p) => (
+        <section className="sec-block">
+          {p.title ? <h2>{p.title}</h2> : null}
+          <div className={`sec-grid cols-${p.columns}`}>
+            {items(p.items, 12).map((item, i) => (
+              <figure key={i} className="sec-quote">
+                <blockquote>{str(item.quote)}</blockquote>
+                <figcaption>
+                  <strong>{str(item.name)}</strong>
+                  {str(item.role) ? <span> · {str(item.role)}</span> : null}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+      ),
+    },
+
+    Gallery: {
+      label: 'Image gallery',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        images: {
+          type: 'array',
+          label: 'Images',
+          arrayFields: { imageUrl: { type: 'text', label: 'Image URL' }, caption: { type: 'text', label: 'Caption (optional)' } },
+          defaultItemProps: { imageUrl: '', caption: '' },
+          getItemSummary: (item, i) => str(item?.caption) || `Image ${(i ?? 0) + 1}`,
+        },
+        columns: { type: 'radio', label: 'Columns', options: [2, 3, 4].map((n) => ({ label: String(n), value: n })) },
+      },
+      defaultProps: { title: '', images: [{ imageUrl: '', caption: '' }, { imageUrl: '', caption: '' }, { imageUrl: '', caption: '' }], columns: 3 },
+      render: (p) => {
+        // empty slots fall back to product photos, so a fresh gallery already looks like the shop
+        const photos = ctx.products.flatMap((x) => x.images.slice(0, 1))
+        return (
+          <section className="sec-block">
+            {p.title ? <h2>{p.title}</h2> : null}
+            <div className={`sec-grid cols-${p.columns}`}>
+              {items(p.images).map((item, i) => {
+                const src = safeSrc(item.imageUrl) ?? safeSrc(photos[i]?.url)
+                return (
+                  <figure key={i} className="sec-gallery-item">
+                    {src ? <img src={src} alt={str(item.caption)} loading="lazy" /> : <div className="sec-placeholder" />}
+                    {imageTool(p.id, 'imageUrl', { key: 'images', index: i })}
+                    {str(item.caption) ? <figcaption>{str(item.caption)}</figcaption> : null}
+                  </figure>
+                )
+              })}
+            </div>
+          </section>
+        )
+      },
+    },
+
+    Video: {
+      label: 'Video',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        url: { type: 'text', label: 'YouTube or Vimeo link' },
+        caption: { type: 'text', label: 'Caption (optional)' },
+      },
+      defaultProps: { title: '', url: '', caption: '' },
+      render: (p) => {
+        const src = videoEmbed(p.url)
+        return (
+          <section className="sec-block">
+            {p.title ? <h2>{p.title}</h2> : null}
+            {src ? (
+              <div className="sec-video">
+                <iframe src={src} title={str(p.caption) || 'Video'} allow="encrypted-media; picture-in-picture; fullscreen" sandbox="allow-scripts allow-same-origin allow-presentation" loading="lazy" />
+              </div>
+            ) : (
+              hint('Paste a YouTube or Vimeo link.')
+            )}
+            {str(p.caption) ? <p className="sec-muted">{str(p.caption)}</p> : null}
+          </section>
+        )
+      },
+    },
+
+    Model3D: {
+      label: '3D model',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        text: { type: 'textarea', label: 'Text' },
+        modelUrl: { type: 'text', label: '3D file link (.glb / .gltf)' },
+        layout: { type: 'radio', label: 'Layout', options: opts('left', 'right', 'full') },
+        autoRotate: { type: 'radio', label: 'Auto-rotate', options: [{ label: 'On', value: 'on' }, { label: 'Off', value: 'off' }] },
+        buttonLabel: { type: 'text', label: 'Button label' },
+        buttonLink: { type: 'text', label: 'Button link' },
+      },
+      defaultProps: {
+        title: 'See it from every side',
+        text: 'Drag to turn the model, scroll to zoom. On a phone, tap the AR button to place it in your room.',
+        modelUrl: SAMPLE_MODEL,
+        layout: 'left',
+        autoRotate: 'on',
+        buttonLabel: '',
+        buttonLink: '',
+      },
+      render: (p) => {
+        const src = modelSrc(p.modelUrl)
+        return (
+          <section className={`sec-block sec-3d l-${p.layout}`}>
+            <div className="sec-3d-stage">
+              {src
+                ? <ModelViewer src={src} alt={str(p.title) || '3D model'} interactive={!ctx.editor} rotate={p.autoRotate !== 'off'} />
+                : hint('Paste a link to a .glb or .gltf file.')}
+            </div>
+            <div className="sec-3d-text">
+              {p.title ? <h2>{p.title}</h2> : null}
+              {paragraphs(p.text)}
+              <Button label={p.buttonLabel} href={p.buttonLink} />
+            </div>
+          </section>
+        )
+      },
+    },
+
+    Spline3D: {
+      label: '3D scene (Spline)',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        url: { type: 'text', label: 'Spline link (my.spline.design/...)' },
+        height: { type: 'radio', label: 'Height', options: opts('small', 'medium', 'large') },
+      },
+      defaultProps: { title: '', url: '', height: 'medium' },
+      render: (p) => {
+        const src = splineSrc(p.url)
+        return (
+          <section className="sec-block">
+            {p.title ? <h2>{p.title}</h2> : null}
+            {src ? (
+              <div className={`sec-spline h-${p.height}`}>
+                <iframe src={src} title={str(p.title) || '3D scene'} sandbox="allow-scripts allow-same-origin" loading="lazy" />
+              </div>
+            ) : (
+              hint('In Spline: Export → Code export → Public URL, then paste the my.spline.design link here.')
+            )}
+          </section>
+        )
+      },
+    },
+
+    LogoList: {
+      label: 'Logo list',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        items: {
+          type: 'array',
+          label: 'Logos',
+          arrayFields: { imageUrl: { type: 'text', label: 'Image URL' }, name: { type: 'text', label: 'Name' }, link: { type: 'text', label: 'Link (optional)' } },
+          defaultItemProps: { imageUrl: '', name: 'Partner', link: '' },
+          getItemSummary: (item) => str(item?.name) || 'Logo',
+        },
+      },
+      defaultProps: { title: 'As seen in', items: [{ imageUrl: '', name: 'Partner 1', link: '' }, { imageUrl: '', name: 'Partner 2', link: '' }, { imageUrl: '', name: 'Partner 3', link: '' }] },
+      render: (p) => (
+        <section className="sec-block">
+          {p.title ? <h2>{p.title}</h2> : null}
+          <div className="sec-logos">
+            {items(p.items).map((item, i) => {
+              const logo = safeSrc(item.imageUrl) ? <img src={safeSrc(item.imageUrl)} alt={str(item.name)} loading="lazy" /> : <span>{str(item.name)}</span>
+              const href = safeHref(item.link)
+              return (
+                <div key={i} className="sec-logo">
+                  {href ? <a href={href}>{logo}</a> : logo}
+                  {imageTool(p.id, 'imageUrl', { key: 'items', index: i })}
+                </div>
+              )
+            })}
+          </div>
+        </section>
       ),
     },
 
@@ -442,7 +969,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
     },
 
     // Template main blocks: the storefront renders its real product / collection view here
-    // (gallery, variants, add to cart / filters, sort, grid); the editor shows a preview of the sample.
+    // (gallery, variants, description / filters, sort, grid); the editor shows a preview of the sample.
     ProductMain: {
       label: 'Product information',
       fields: {},
@@ -453,16 +980,28 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         if (!product) return hint('Product information shows here on product pages (use it in the product page template).')
         const image = product.images[0]
         const price = Math.min(...product.variants.map((v) => Number(v.price)))
-        return (
+        const view = (
           <section className="sec-block sec-iwt img-left">
-            <div className="sec-iwt-media">{image ? <img src={safeSrc(image.url)} alt={image.alt ?? product.name} /> : null}</div>
+            <div className="sec-iwt-media">
+              {modelSrc(product.modelUrl) ? (
+                <ModelViewer src={modelSrc(product.modelUrl)!} alt={product.name} interactive={!ctx.editor} />
+              ) : image ? (
+                <img src={safeSrc(image.url)} alt={image.alt ?? product.name} />
+              ) : null}
+            </div>
             <div className="sec-iwt-text">
               <h2>{product.name}</h2>
               <p>{Number.isFinite(price) ? ctx.money(price) : ''}</p>
-              <span className="sec-btn">{tr('Add to cart')}</span>
+              {product.description ? <p>{product.description.slice(0, 160)}</p> : null}
             </div>
           </section>
         )
+        return ctx.productTools ? (
+          <div className="sec-card-tools">
+            {view}
+            {ctx.productTools(product)}
+          </div>
+        ) : view
       },
     },
 
@@ -526,6 +1065,395 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       },
     },
 
+    Slideshow: {
+      label: 'Slideshow',
+      fields: {
+        slides: {
+          type: 'array',
+          label: 'Slides',
+          arrayFields: {
+            imageUrl: { type: 'text', label: 'Image URL' },
+            title: { type: 'text', label: 'Heading' },
+            text: { type: 'textarea', label: 'Text' },
+            buttonLabel: { type: 'text', label: 'Button label' },
+            buttonLink: { type: 'text', label: 'Button link (#/collections/all)' },
+          },
+          defaultItemProps: { imageUrl: '', title: 'New slide', text: '', buttonLabel: '', buttonLink: '' },
+          getItemSummary: (item, i) => str(item?.title) || `Slide ${(i ?? 0) + 1}`,
+        },
+        height: { type: 'radio', label: 'Height', options: opts('small', 'medium', 'large') },
+        autoplay: { type: 'radio', label: 'Autoplay', options: [{ label: 'Off', value: 'off' }, { label: 'On', value: 'on' }] },
+      },
+      defaultProps: {
+        slides: [
+          { imageUrl: '', title: 'New collection', text: 'Fresh arrivals for the season.', buttonLabel: 'Shop now', buttonLink: '#/collections/all' },
+          { imageUrl: '', title: 'Made by hand', text: 'Small batches, careful finishing.', buttonLabel: '', buttonLink: '' },
+        ],
+        height: 'medium',
+        autoplay: 'on',
+      },
+      render: (p) => {
+        const photos = ctx.products.flatMap((x) => x.images.slice(0, 1))
+        const slides = items(p.slides, 10).map((s, i) => {
+          const src = safeSrc(s.imageUrl) ?? safeSrc(photos[i]?.url)
+          return {
+            node: (
+              <>
+                {src ? <img src={src} alt="" loading={i ? 'lazy' : undefined} /> : null}
+                {imageTool(p.id, 'imageUrl', { key: 'slides', index: i })}
+                <div className="sec-slide-text">
+                  {str(s.title) ? <h2>{str(s.title)}</h2> : null}
+                  {paragraphs(s.text)}
+                  <Button label={str(s.buttonLabel)} href={s.buttonLink} light />
+                </div>
+              </>
+            ),
+          }
+        })
+        return <Slideshow slides={slides} autoplay={p.autoplay === 'on'} height={str(p.height) || 'medium'} editor={ctx.editor} />
+      },
+    },
+
+    Tabs: {
+      label: 'Tabs',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        items: {
+          type: 'array',
+          label: 'Tabs',
+          arrayFields: { title: { type: 'text', label: 'Tab title' }, text: { type: 'textarea', label: 'Text' } },
+          defaultItemProps: { title: 'New tab', text: '' },
+          getItemSummary: (item, i) => str(item?.title) || `Tab ${(i ?? 0) + 1}`,
+        },
+      },
+      defaultProps: {
+        title: 'Good to know',
+        items: [
+          { title: 'Materials', text: 'What the product is made of and where it comes from.' },
+          { title: 'Care', text: 'How to keep it looking new.' },
+          { title: 'Shipping', text: 'Delivery in 1-3 days. Free returns within 7 days.' },
+        ],
+      },
+      render: (p) => (
+        <section className="sec-block">
+          {p.title ? <h2>{p.title}</h2> : null}
+          <Tabs tabs={items(p.items, 8).map((it) => ({ title: str(it.title), body: paragraphs(it.text) }))} />
+        </section>
+      ),
+    },
+
+    Lookbook: {
+      label: 'Shoppable image',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        imageUrl: { type: 'text', label: 'Image URL' },
+        spots: {
+          type: 'array',
+          label: 'Hotspots',
+          arrayFields: {
+            product: { type: 'select', label: 'Product', options: [{ label: '—', value: '' }, ...ctx.products.map((x) => ({ label: x.name, value: x.id }))] },
+            label: { type: 'text', label: 'Label (when no product)' },
+            x: { type: 'number', label: 'Across (%)', min: 0, max: 100 },
+            y: { type: 'number', label: 'Down (%)', min: 0, max: 100 },
+          },
+          defaultItemProps: { product: '', label: '', x: 50, y: 50 },
+          getItemSummary: (item, i) => ctx.products.find((x) => x.id === item?.product)?.name || str(item?.label) || `Hotspot ${(i ?? 0) + 1}`,
+        },
+      },
+      defaultProps: { title: 'Shop the look', imageUrl: '', spots: [{ product: '', label: '', x: 30, y: 40 }, { product: '', label: '', x: 68, y: 62 }] },
+      render: (p) => {
+        const src = safeSrc(p.imageUrl) ?? safeSrc(ctx.products[0]?.images[0]?.url)
+        return (
+          <section className="sec-block">
+            {p.title ? <h2>{p.title}</h2> : null}
+            <div className="sec-look">
+              {src ? <img src={src} alt={str(p.title)} /> : <div className="sec-placeholder" />}
+              {imageTool(p.id)}
+              {items(p.spots, 12).map((s, i) => {
+                // a spot with no product picked shows the shop's products in turn, so a new block is already shoppable
+                const product = ctx.products.find((x) => x.id === s.product) ?? (s.product || str(s.label) ? undefined : ctx.products[i])
+                const x = Math.min(100, Math.max(0, Number(s.x) || 0))
+                const y = Math.min(100, Math.max(0, Number(s.y) || 0))
+                return (
+                  <details key={i} className={`sec-spot${x > 60 ? ' flip' : ''}`} style={{ left: `${x}%`, top: `${y}%` }}>
+                    <summary aria-label={product?.name ?? str(s.label)} />
+                    <div className="sec-spot-card">{product ? plainCard(product) : <p>{str(s.label)}</p>}</div>
+                  </details>
+                )
+              })}
+            </div>
+          </section>
+        )
+      },
+    },
+
+    BeforeAfter: {
+      label: 'Before / after',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        beforeUrl: { type: 'text', label: 'Before image URL' },
+        afterUrl: { type: 'text', label: 'After image URL' },
+        beforeLabel: { type: 'text', label: 'Before label' },
+        afterLabel: { type: 'text', label: 'After label' },
+      },
+      defaultProps: { title: 'See the difference', beforeUrl: '', afterUrl: '', beforeLabel: 'Before', afterLabel: 'After' },
+      render: (p) => {
+        const photos = ctx.products.flatMap((x) => x.images.slice(0, 1))
+        return (
+          <section className="sec-block">
+            {p.title ? <h2>{p.title}</h2> : null}
+            <Compare before={safeSrc(p.beforeUrl) ?? safeSrc(photos[0]?.url)} after={safeSrc(p.afterUrl) ?? safeSrc(photos[1]?.url)} beforeLabel={str(p.beforeLabel)} afterLabel={str(p.afterLabel)}>
+              {imageTool(p.id, 'beforeUrl')}
+            </Compare>
+          </section>
+        )
+      },
+    },
+
+    Stats: {
+      label: 'Numbers',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        items: {
+          type: 'array',
+          label: 'Numbers',
+          arrayFields: { value: { type: 'number', label: 'Number' }, suffix: { type: 'text', label: 'After the number (+, %, k)' }, label: { type: 'text', label: 'Label' } },
+          defaultItemProps: { value: 100, suffix: '+', label: 'Happy customers' },
+          getItemSummary: (item) => `${item?.value ?? ''}${str(item?.suffix)} ${str(item?.label)}`,
+        },
+      },
+      defaultProps: {
+        title: '',
+        items: [
+          { value: 12000, suffix: '+', label: 'Happy customers' },
+          { value: 98, suffix: '%', label: 'Would order again' },
+          { value: 8, suffix: '', label: 'Years of craft' },
+        ],
+      },
+      render: (p) => (
+        <section className="sec-block">
+          {p.title ? <h2>{p.title}</h2> : null}
+          <div className="sec-stats">
+            {items(p.items, 6).map((it, i) => (
+              <div key={i}>
+                <strong>
+                  <CountUp value={Math.max(0, Math.round(Number(it.value) || 0))} />
+                  {str(it.suffix)}
+                </strong>
+                <span>{str(it.label)}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ),
+    },
+
+    Features: {
+      label: 'Icon list',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        items: {
+          type: 'array',
+          label: 'Items',
+          arrayFields: { icon: { type: 'text', label: 'Icon (emoji)' }, title: { type: 'text', label: 'Title' }, text: { type: 'textarea', label: 'Text' } },
+          defaultItemProps: { icon: '✨', title: 'New point', text: '' },
+          getItemSummary: (item) => `${str(item?.icon)} ${str(item?.title)}`,
+        },
+        columns: { type: 'radio', label: 'Columns', options: [2, 3, 4].map((n) => ({ label: String(n), value: n })) },
+      },
+      defaultProps: {
+        title: 'Why shop with us',
+        items: [
+          { icon: '🚚', title: 'Fast delivery', text: '1-3 days in the city.' },
+          { icon: '↩️', title: 'Easy returns', text: 'Change your mind within 7 days.' },
+          { icon: '🌿', title: 'Carefully made', text: 'Chosen and checked by hand.' },
+        ],
+        columns: 3,
+      },
+      render: (p) => (
+        <section className="sec-block">
+          {p.title ? <h2>{p.title}</h2> : null}
+          <div className={`sec-grid sec-features cols-${p.columns}`}>
+            {items(p.items, 12).map((it, i) => (
+              <div key={i}>
+                {str(it.icon) ? <span className="sec-feature-icon" aria-hidden>{str(it.icon).slice(0, 4)}</span> : null}
+                <h3>{str(it.title)}</h3>
+                {paragraphs(it.text)}
+              </div>
+            ))}
+          </div>
+        </section>
+      ),
+    },
+
+    Countdown: {
+      label: 'Countdown',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        text: { type: 'text', label: 'Text' },
+        endsAt: { type: 'text', label: 'Ends at (2026-12-31 23:59)' },
+        buttonLabel: { type: 'text', label: 'Button label' },
+        buttonLink: { type: 'text', label: 'Button link (#/collections/all)' },
+      },
+      // a week from when the block is added, so it ticks right away
+      defaultProps: { title: 'Sale ends in', text: '', endsAt: `${new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)} 23:59`, buttonLabel: 'Shop the sale', buttonLink: '#/collections/all' },
+      render: (p) => {
+        const end = Date.parse(str(p.endsAt).trim().replace(' ', 'T'))
+        if (!Number.isFinite(end)) return hint('Countdown: set "Ends at" like 2026-12-31 23:59.')
+        return (
+          <section className="sec-block sec-countdown">
+            {p.title ? <h2>{p.title}</h2> : null}
+            {p.text ? <p>{p.text}</p> : null}
+            <Countdown end={end} labels={['Days', 'Hours', 'Minutes', 'Seconds'].map(tr)} doneText={tr('This offer has ended.')} />
+            <Button label={p.buttonLabel} href={p.buttonLink} />
+          </section>
+        )
+      },
+    },
+
+    // Header / footer pages (slugs in LAYOUT_SLUGS): built like any page, these two blocks carry the logo, menu and links
+    SiteHeader: {
+      label: 'Header: logo and menu',
+      fields: {
+        imageUrl: { type: 'text', label: 'Logo image URL (empty = store name)' },
+        links: {
+          type: 'array',
+          label: 'Menu links',
+          arrayFields: { label: { type: 'text', label: 'Label' }, link: { type: 'text', label: 'Link (#/collections/all)' } },
+          defaultItemProps: { label: 'New link', link: '#/' },
+          getItemSummary: (item) => str(item?.label) || 'Link',
+        },
+        collections: { type: 'radio', label: 'Add collections to the menu', options: [{ label: 'Off', value: 'off' }, { label: 'On', value: 'on' }] },
+        layout: { type: 'radio', label: 'Layout', options: opts('left', 'center') },
+        sticky: { type: 'radio', label: 'Stick to the top', options: [{ label: 'Off', value: 'off' }, { label: 'On', value: 'on' }] },
+      },
+      defaultProps: {
+        imageUrl: '',
+        links: [{ label: 'Home', link: '#/' }, { label: 'Catalog', link: '#/collections/all' }],
+        collections: 'on',
+        layout: 'left',
+        sticky: 'on',
+      },
+      render: (p) => {
+        const logo = safeSrc(p.imageUrl) ?? safeSrc(ctx.store?.logoUrl)
+        const links = [
+          ...items(p.links, 12).map((l) => ({ label: str(l.label), href: safeHref(l.link) })),
+          ...(p.collections === 'on' ? ctx.collections.map((c) => ({ label: c.name, href: `#/collections/${c.slug}` })) : []),
+        ].filter((l) => l.label && l.href)
+        // the link of the page being viewed (storefront routes are #/...); renderPage runs again on each route change
+        const here = typeof location === 'undefined' ? '' : location.hash || '#/'
+        return (
+          <header className={`sec-site-header l-${p.layout === 'center' ? 'center' : 'left'}${p.sticky === 'on' ? ' sticky' : ''}`}>
+            <a className="sec-site-logo" href="#/">
+              {logo ? <img src={logo} alt={ctx.store?.name ?? ''} /> : (ctx.store?.name ?? ctx.shop)}
+            </a>
+            <nav>
+              {links.map((l, i) => (
+                <a key={i} href={l.href} className={l.href === here ? 'active' : undefined}>
+                  {l.label}
+                </a>
+              ))}
+            </nav>
+          </header>
+        )
+      },
+    },
+
+    SiteFooter: {
+      label: 'Footer: links and contact',
+      fields: {
+        about: { type: 'textarea', label: 'About the store' },
+        columns: {
+          type: 'array',
+          label: 'Link columns',
+          arrayFields: { title: { type: 'text', label: 'Column title' }, links: { type: 'textarea', label: 'Links, one per line: Label | #/link' } },
+          defaultItemProps: { title: 'Help', links: 'Catalog | #/collections/all' },
+          getItemSummary: (item) => str(item?.title) || 'Column',
+        },
+        collections: { type: 'radio', label: 'Add a column of collections', options: [{ label: 'Off', value: 'off' }, { label: 'On', value: 'on' }] },
+        facebook: { type: 'text', label: 'Facebook link' },
+        instagram: { type: 'text', label: 'Instagram link' },
+        tiktok: { type: 'text', label: 'TikTok link' },
+      },
+      defaultProps: {
+        about: 'Thanks for visiting. Browse the catalog to see what we have.',
+        columns: [{ title: 'Help', links: 'Catalog | #/collections/all\nContact | mailto:hello@example.com' }],
+        collections: 'on',
+        facebook: '',
+        instagram: '',
+        tiktok: '',
+      },
+      render: (p) => {
+        const columns = items(p.columns, 6).map((c) => ({
+          title: str(c.title),
+          links: str(c.links)
+            .split('\n')
+            .map((line) => line.split('|').map((x) => x.trim()))
+            .map(([label, link]) => ({ label, href: safeHref(link) }))
+            .filter((l) => l.label && l.href),
+        }))
+        if (p.collections === 'on' && ctx.collections.length) {
+          columns.unshift({ title: tr('Shop'), links: ctx.collections.map((c) => ({ label: c.name, href: `#/collections/${c.slug}` })) })
+        }
+        const socials = (['facebook', 'instagram', 'tiktok'] as const).filter((k) => /^https:\/\//.test(str(p[k])))
+        return (
+          <footer className="sec-site-footer" style={{ '--footer-cols': Math.max(1, columns.length) } as CSSProperties}>
+            <div>
+              <strong>{ctx.store?.name ?? ctx.shop}</strong>
+              {paragraphs(p.about)}
+              {socials.length ? (
+                <div className="sec-socials">
+                  {socials.map((k) => (
+                    <a key={k} href={str(p[k])} target="_blank" rel="noopener noreferrer">
+                      {k[0].toUpperCase() + k.slice(1)}
+                    </a>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            {columns.map((c, i) => (
+              <div key={i}>
+                <strong>{c.title}</strong>
+                {c.links.map((l, j) => (
+                  <a key={j} href={l.href}>
+                    {l.label}
+                  </a>
+                ))}
+              </div>
+            ))}
+            <p className="sec-site-note">
+              © {new Date().getFullYear()} {ctx.store?.name ?? ctx.shop}
+            </p>
+          </footer>
+        )
+      },
+    },
+
+    Map: {
+      label: 'Map',
+      fields: {
+        title: { type: 'text', label: 'Heading' },
+        address: { type: 'text', label: 'Address' },
+        text: { type: 'textarea', label: 'Text (opening hours, phone)' },
+        height: { type: 'radio', label: 'Height', options: opts('small', 'medium', 'large') },
+      },
+      defaultProps: { title: 'Visit us', address: 'Hồ Gươm, Hà Nội', text: '', height: 'medium' },
+      render: (p) => {
+        const address = str(p.address).trim().slice(0, 200)
+        // Google Maps' keyless embed: the address only goes into the query string
+        return (
+          <section className="sec-block sec-map">
+            {p.title ? <h2>{p.title}</h2> : null}
+            {p.text ? <div className="sec-map-text">{paragraphs(p.text)}</div> : null}
+            {address ? (
+              <iframe className={`h-${str(p.height) || 'medium'}`} title={address} loading="lazy" referrerPolicy="no-referrer-when-downgrade"
+                src={`https://www.google.com/maps?q=${encodeURIComponent(address)}&output=embed`} />
+            ) : hint('Map: type an address.')}
+          </section>
+        )
+      },
+    },
+
     Spacer: {
       label: 'Spacer',
       fields: { size: { type: 'radio', label: 'Size', options: opts('small', 'medium', 'large') } },
@@ -535,7 +1463,22 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
 
     // installed apps' blocks, after the built-in ones in the editor's block list
     ...apps,
+  })
+  // Synced block (WordPress synced pattern): renders the saved block's current content; it is not itself styled
+  all.Synced = {
+    label: 'Synced block',
+    fields: {
+      blockId: { type: 'select', label: 'Saved block', options: [{ label: '—', value: '' }, ...(ctx.savedBlocks ?? []).map((b) => ({ label: b.name, value: b.id }))] },
+    },
+    defaultProps: { blockId: '' },
+    render: (p) => {
+      const saved = ctx.savedBlocks?.find((b) => b.id === p.blockId)
+      // no synced block inside a synced block (a saved Synced would loop)
+      if (!saved || saved.data.type === 'Synced') return hint('Synced block: pick a saved block (Library → Saved blocks).')
+      return renderSection({ type: saved.data.type, props: { ...saved.data.props, id: p.id } }, all)
+    },
   }
+  return all
 }
 
 // Page-wide look (root props): colour palette + font, as CSS variables in sections.css.
@@ -546,11 +1489,17 @@ export const pageRoot = {
   fields: {
     palette: { type: 'select', label: 'Color palette', options: opts(...PALETTES) },
     font: { type: 'radio', label: 'Font', options: opts(...FONTS) },
+    effects: { type: 'radio', label: '3D effects', options: [{ label: 'Off', value: 'off' }, { label: 'On', value: 'on' }] },
   } satisfies Record<string, Field>,
-  defaultProps: { palette: 'default', font: 'sans' },
-  render: ({ children, palette, font }: { children?: ReactNode; palette?: unknown; font?: unknown }) => (
-    <div className={`sec-page ${lookClass(palette, font)}`}>{children}</div>
-  ),
+  defaultProps: { palette: 'default', font: 'sans', effects: 'off' },
+  render: ({ children, palette, font, effects }: { children?: ReactNode; palette?: unknown; font?: unknown; effects?: unknown }) =>
+    effects === 'on' ? (
+      <div className={`sec-page fx-3d ${lookClass(palette, font)}`} ref={tiltCards}>
+        {children}
+      </div>
+    ) : (
+      <div className={`sec-page ${lookClass(palette, font)}`}>{children}</div>
+    ),
 }
 
 // only known names reach the class list; anything else falls back to the default look.
@@ -608,6 +1557,21 @@ export function starterTemplate(kind: keyof typeof TEMPLATE_SLUGS): PageData {
           { type: 'CollectionMain', props: { id: 'CollectionMain-1' } },
           { type: 'CollectionMetafields', props: { id: 'CollectionMetafields-1', title: '', collection: '', field: 'all' } },
         ]
+  return { root: { props: { ...pageRoot.defaultProps } }, content }
+}
+
+// Starting point of a drag-and-drop header / footer (texts through the admin's translate function)
+export function starterLayout(kind: keyof typeof LAYOUT_SLUGS, tr: (text: string) => string): PageData {
+  const defs = createSections({ products: [], collections: [], money: String })
+  const block = (type: string, props: Record<string, unknown> = {}) => ({ type, props: { id: `${type}-1`, ...defs[type].defaultProps, ...props } })
+  const content =
+    kind === 'header'
+      ? [block('SiteHeader', { links: [{ label: tr('Home'), link: '#/' }, { label: tr('Catalog'), link: '#/collections/all' }] })]
+      : [block('SiteFooter', {
+          about: tr('Thanks for visiting. Browse the catalog to see what we have.'),
+          columns: [{ title: tr('Help'), links: `${tr('Catalog')} | #/collections/all` }],
+          style: { ...STYLE_DEFAULTS, background: 'surface' },
+        })]
   return { root: { props: { ...pageRoot.defaultProps } }, content }
 }
 
