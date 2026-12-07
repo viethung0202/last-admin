@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { lang, t } from './i18n'
+import { ERROR_PATTERNS } from './vi/errors'
 
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
 
@@ -22,9 +24,17 @@ export async function apiRequest<T>(
   })
   const data = await response.json().catch(() => null)
   if (!response.ok) {
-    throw new Error(data?.message ?? 'Request failed')
+    throw new Error(apiError(data?.message))
   }
   return data as T
+}
+
+// the backend answers in English; translate here once so every notice and toast is Vietnamese
+export function apiError(message: unknown) {
+  const text = Array.isArray(message) ? message.join('; ') : String(message || 'Request failed')
+  if (lang !== 'vi') return text
+  for (const [re, vi] of ERROR_PATTERNS) if (re.test(text)) return text.replace(re, vi as string)
+  return t(text)
 }
 
 export function useQuery<T>(

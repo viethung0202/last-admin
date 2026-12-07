@@ -53,11 +53,17 @@ if (process.argv.includes('--shots')) {
   const status = () => p.locator('.save-status').first().textContent()
   const before = await status()
   await shot('editor')
-  // bottom-right corner of a block: the top-left one holds the "Change image" button, which would edit the draft
-  const select = async (sel) => { const el = f.locator(sel).first(); const b = await el.boundingBox(); await el.click({ position: { x: b.width - 12, y: b.height - 12 } }) }
-  await select('.sec-row'); await shot('blocks')
-  await select('.sec-hero'); await shot('edit')
-  await select('.sec-stats')
+  // select blocks in the Outline tab, then back to Blocks: clicking the canvas can hit "Change image" (edits the
+  // draft) or another block's action bar, and a Row is all columns with no free spot to click
+  const select = async (layer, sel) => {
+    await p.locator('[class*="_NavItem_"] >> text=Bố cục').click(); await p.waitForTimeout(500)
+    await p.locator('[class*="_Layer-name_"]:visible', { hasText: layer }).first().click(); await p.waitForTimeout(500)
+    await p.locator('[class*="_NavItem_"] >> text=Khối').click()
+    await f.locator(sel).first().evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  }
+  await select('Bố cục cột', '.sec-row'); await shot('blocks')
+  await select('Banner chính', '.sec-hero'); await shot('edit')
+  await select('Con số', '.sec-stats')
   await toLabel('Kiểu'); await shot('style')
   await side().getByText('Trang', { exact: true }).first().click(); await p.waitForTimeout(600)
   await toLabel('Font tiêu đề'); await shot('look')

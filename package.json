@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "help": "node scripts/help.mjs"
+    "help": "node scripts/help.mjs",
+    "test:drag": "node scripts/drag.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
