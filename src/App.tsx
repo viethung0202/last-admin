@@ -8,6 +8,7 @@ import { LanguageSelect } from './components/LanguageSelect'
 import type { PageProps, Store, User } from './lib/types'
 import { CollectionsPage } from './pages/CollectionsPage'
 import { AppsPage } from './pages/AppsPage'
+import { HelpPage } from './pages/HelpPage'
 import { HomePage } from './pages/HomePage'
 import { OpenHomeEditor, PagesPage } from './pages/PagesPage'
 import { PlatformPage } from './pages/PlatformPage'
@@ -39,6 +40,7 @@ const SUBTABS = {
     ['pagelist', 'Pages'],
     ['theme', 'Theme'],
     ['apps', 'Apps'],
+    ['help', 'Guide'],
   ],
 } as const
 const GROUPS = Object.entries(SUBTABS) as [string, readonly (readonly [string, string])[]][]
@@ -246,12 +248,14 @@ function App() {
         ) : (
           <div key={pageProps.store.id}>
             {groupOf(tab) && (!param || tab === 'pages') ? (
-              <div className="segmented builder-tabs">
-                {groupOf(tab)![1].map(([key, label]) => (
-                  <button key={key} type="button" className={tab === key ? 'selected' : ''} onClick={() => (location.hash = `#/${key}`)}>
-                    {t(label)}
-                  </button>
-                ))}
+              <div className="builder-tabs">
+                <div className="segmented">
+                  {groupOf(tab)![1].map(([key, label]) => (
+                    <button key={key} type="button" className={tab === key ? 'selected' : ''} onClick={() => (location.hash = `#/${key}`)}>
+                      {t(label)}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : null}
             {tab === 'home' ? <HomePage {...pageProps} /> : null}
@@ -267,6 +271,7 @@ function App() {
             {tab === 'pagelist' ? <PagesPage {...pageProps} /> : null}
             {tab === 'collections' ? <CollectionsPage {...pageProps} /> : null}
             {tab === 'apps' ? <AppsPage {...pageProps} /> : null}
+            {tab === 'help' ? <HelpPage /> : null}
             {tab === 'settings' ? <SettingsPage {...pageProps} onStoreUpdated={upsertStore} /> : null}
           </div>
         )}

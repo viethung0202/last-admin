@@ -13,7 +13,7 @@ import type { InstalledApp } from '../builder/sections'
 import { accentVars, createSections, LAYOUT_SLUGS, pageMeta, pageRoot, TEMPLATE_SLUGS } from '../builder/sections'
 import type { CustomField, MetaobjectType, PageData } from '../builder/sections'
 import { AiSectionPanel } from '../builder/AiSection'
-import { BuilderGuide, guideSeen } from '../builder/BuilderGuide'
+import { BuilderTour, tourSeen } from '../builder/BuilderTour'
 import { AiChatPanel } from '../builder/AiChat'
 import { LibraryPanel } from '../builder/Library'
 import type { Saved } from '../builder/Library'
@@ -200,7 +200,7 @@ function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: strin
 export function PageEditorPage({ store, token, notify, param }: PageProps) {
   const base = `/stores/${store.slug}/pages/${param}`
   const [dirty, setDirty] = useState(false)
-  const [guide, setGuide] = useState(() => !guideSeen())
+  const [guide, setGuide] = useState(() => !tourSeen())
   // autosave (Wix / Framer): the draft is saved 2 s after the last edit; publishing stays a separate, explicit step
   const [savedAt, setSavedAt] = useState<Date | null>(null)
   const edits = useRef(0) // bumps on every edit, so a save that finishes after newer edits keeps "unsaved"
@@ -223,6 +223,12 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
   })
 
   // installed third-party apps: their blocks join the block list
+  // back from the Collections tab opened by the "Create a collection" link: show the new one in the pickers
+  useEffect(() => {
+    const onFocus = () => collectionsQuery.refetch()
+    addEventListener('focus', onFocus)
+    return () => removeEventListener('focus', onFocus)
+  })
   const appsQuery = useQuery<InstalledApp[]>(['apps', store.slug], () => apiRequest(`/stores/${store.slug}/apps`), { initialData: [] })
   // custom data for the Product metafields / Metaobjects blocks
   const metafieldsQuery = useQuery<CustomField[]>(['metafields', store.slug], () => apiRequest(`/stores/${store.slug}/metafields`), { initialData: [] })
@@ -382,7 +388,7 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
 
   return (
     <div className="builder-screen embedded">
-      {guide ? <BuilderGuide onClose={() => setGuide(false)} /> : null}
+      {guide ? <BuilderTour onClose={() => setGuide(false)} /> : null}
       {image ? (
         <ImagePickerDialog
           slug={store.slug}
@@ -425,6 +431,20 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
               </div>
             )
           },
+          // "Collection" pickers (Product grid, Collection metafields): a way to make a new one without leaving the draft
+          fieldTypes: {
+            select: ({ children, name }) =>
+              name === 'collection' ? (
+                <>
+                  {children}
+                  <a className="field-link" href="#/collections" target="_blank" rel="noreferrer">
+                    + {t('Create a collection')} ↗
+                  </a>
+                </>
+              ) : (
+                children
+              ),
+          },
           fields: ({ children }) => (
             <>
               <AiSectionPanel slug={store.slug} token={token} notify={notify} />
@@ -434,7 +454,7 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         }}
         renderHeaderActions={({ state }) => (
           <div className="builder-actions">
-            <button type="button" className="secondary guide-btn" onClick={() => setGuide(true)} title={t('How to edit a page')}>
+            <button type="button" className="secondary guide-btn" onClick={() => setGuide(true)} title={t('Step-by-step tour of the editor')}>
               <CircleHelp size={16} aria-hidden /> {t('Guide')}
             </button>
             <select
@@ -451,7 +471,7 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
               ))}
             </select>
             <a
-              className="btn secondary"
+              className="btn secondary view-customer"
               href={storefrontUrl(store, customerPath)}
               target="_blank"
               rel="noreferrer"
@@ -462,10 +482,11 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
             <span className={page.publishedVersion ? 'badge success' : 'badge'}>
               {page.publishedVersion ? t('Live v{version}', { version: page.publishedVersion.version }) : t('Not published')}
             </span>
-            <span className="badge" title={t('Drafts save automatically. Ctrl+S saves now.')}>
+            <span className="badge save-status" title={t('Drafts save automatically. Ctrl+S saves now.')}>
               {autosave.isPending ? t('Saving…') : dirty ? t('Unsaved changes') : savedAt ? t('Saved {time}', { time: savedAt.toLocaleTimeString().slice(0, 5) }) : t('All changes saved')}
             </span>
             <select
+              className="history-select"
               aria-label={t('Version history')}
               value=""
               disabled={busy || page.versions.length === 0}
@@ -486,7 +507,7 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
             <button type="button" className="secondary" disabled={busy} onClick={() => saveMutation.mutate(state.data).catch(() => undefined)}>
               {t('Save draft')}
             </button>
-            <button type="button" disabled={busy} onClick={() => publishMutation.mutate(state.data).catch(() => undefined)}>
+            <button type="button" className="publish-btn" disabled={busy} onClick={() => publishMutation.mutate(state.data).catch(() => undefined)}>
               {t('Publish')}
             </button>
           </div>

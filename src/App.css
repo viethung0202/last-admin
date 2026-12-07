@@ -401,7 +401,10 @@ button.fit {
   width: fit-content;
 }
 
-.builder-tabs { margin-bottom: 16px; }
+/* menus stay put while the page scrolls: top bar, sidebar, then the sub-tabs right under the top bar */
+.topbar { position: sticky; top: 0; z-index: 50; }
+.sidebar { position: sticky; top: 56px; align-self: start; height: calc(100vh - 56px); box-sizing: border-box; overflow-y: auto; z-index: 40; }
+.builder-tabs { margin: -8px 0 8px; padding: 8px 0; position: sticky; top: 56px; z-index: 30; background: var(--bg); }
 
 .segmented {
   display: inline-flex;
@@ -774,8 +777,12 @@ button.fit {
     grid-template-areas: 'top' 'side' 'main';
   }
 
+  /* phones: only the top bar and the menu row stick, the sub-tabs would eat too much screen */
+  .builder-tabs { position: static; }
+
   .sidebar {
     flex-direction: row;
+    height: auto;
     overflow-x: auto;
     padding: 8px;
     border-right: 0;
@@ -983,12 +990,22 @@ a.google-btn:hover {
 .quick-product { margin: auto; width: min(560px, calc(100vw - 32px)); border: 0; border-radius: 12px; padding: 20px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25); }
 .quick-product::backdrop { background: rgba(0, 0, 0, 0.35); }
 .quick-product h2 { margin: 0; }
-.builder-guide { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
-.builder-guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 24px; }
-.builder-guide h3 { margin: 12px 0 4px; font-size: 15px; }
-.builder-guide ul { margin: 0; padding-left: 18px; list-style: disc; line-height: 1.5; font-size: 14px; }
 .guide-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.builder-guide form { display: flex; justify-content: flex-end; margin-top: 16px; }
+/* step-by-step editor tour: the hole's huge shadow dims everything else; clicks pass through so the user can try things */
+.tour { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+.tour-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); pointer-events: auto; }
+.tour-hole { position: absolute; border-radius: 10px; box-shadow: 0 0 0 4px var(--accent), 0 0 0 9999px rgba(0, 0, 0, 0.5); transition: all 0.25s ease; }
+.tour-card { position: absolute; pointer-events: auto; background: var(--surface); color: var(--text); border-radius: 12px; padding: 16px 18px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
+.tour-card h3 { margin: 2px 0 6px; font-size: 16px; }
+.tour-card p { margin: 0; font-size: 14px; line-height: 1.55; }
+.tour-count { font-size: 12px; color: var(--text-subdued); }
+.tour-dots { display: flex; gap: 4px; margin: 12px 0 10px; }
+.tour-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--border); }
+.tour-dots span.on { background: var(--accent); width: 16px; border-radius: 3px; }
+.tour-actions { display: flex; gap: 8px; align-items: center; }
+.tour-actions > span { flex: 1; }
+.tour-actions .link { background: none; border: 0; padding: 0; color: var(--text-subdued); text-decoration: underline; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .tour-hole { transition: none; } }
 .quick-product-image { max-height: 140px; max-width: 100%; object-fit: contain; border-radius: 8px; }
 .quick-product-collections { border: 1px solid var(--border); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 8px 16px; }
 
@@ -1056,3 +1073,29 @@ button.ai-inline { padding: 2px 10px; font-size: 13px; }
 .library-save input { flex: 1; min-width: 0; }
 .library-actions { display: flex; gap: 4px; }
 .library-actions button { padding: 4px 8px; }
+
+/* Page Builder manual (#/help): sticky contents on the left, chapters with screenshots */
+.help-page { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; align-items: start; }
+.help-toc { position: sticky; top: 124px; max-height: calc(100vh - 140px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.help-toc ol { margin: 0; padding-left: 20px; list-style: decimal; line-height: 1.7; display: flex; flex-direction: column; gap: 4px; }
+.help-toc ol button { vertical-align: top; text-align: left; background: none; border: 0; box-shadow: none; min-height: 0; padding: 0 6px; border-radius: 6px; color: var(--text); cursor: pointer; font: inherit; font-size: 14px; line-height: inherit; transition: background 0.15s, color 0.15s; }
+/* beat the admin-wide dark button hover */
+.help-toc ol button:hover:not(:disabled), .help-toc ol button:focus-visible { background: #eaf2ff; color: var(--accent); text-decoration: none; }
+.help-toc ol button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.help-body { display: flex; flex-direction: column; gap: 16px; max-width: 900px; }
+.help-body h1 { margin: 0; font-size: 26px; font-weight: 700; }
+.help-chapter { scroll-margin-top: 124px; }
+.help-chapter h2 { margin: 0 0 8px; font-size: 20px; font-weight: 700; }
+.help-chapter ol { padding-left: 22px; list-style: decimal; line-height: 1.6; display: flex; flex-direction: column; gap: 6px; }
+.help-tip { background: #f4f8ff; border-left: 3px solid var(--accent); padding: 8px 12px; border-radius: 6px; margin: 8px 0; }
+.help-chapter img { display: block; width: 100%; height: auto; margin-top: 12px; border: 1px solid var(--border); border-radius: 8px; }
+@media (max-width: 900px) {
+  .help-page { grid-template-columns: 1fr; }
+  .help-toc { position: static; max-height: none; }
+  .help-chapter { scroll-margin-top: 120px; }
+}
+
+
+/* "+ Create a collection" under the collection pickers in the page editor */
+.field-link { display: inline-block; margin-top: 6px; font-size: 13px; color: var(--accent); text-decoration: none; }
+.field-link:hover { text-decoration: underline; }

@@ -1115,7 +1115,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       fields: {},
       defaultProps: {},
       render: () => {
-        if (ctx.renderMain) return ctx.renderMain()
+        if (ctx.renderMain) return <div className="sec-main">{ctx.renderMain()}</div>
         const product = ctx.current?.product
         if (!product) return hint('Product information shows here on product pages (use it in the product page template).')
         const image = product.images[0]
@@ -1150,7 +1150,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       fields: {},
       defaultProps: {},
       render: () => {
-        if (ctx.renderMain) return ctx.renderMain()
+        if (ctx.renderMain) return <div className="sec-main">{ctx.renderMain()}</div>
         const collection = ctx.current?.collection
         if (!collection) return hint('The collection title, filters and products show here (use it in the collection page template).')
         const list = ctx.products.filter((x) => x.collections.some((c) => c.collection.id === collection.id)).slice(0, 8)
