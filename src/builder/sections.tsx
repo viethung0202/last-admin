@@ -1743,9 +1743,19 @@ function renderSection(section: SectionData, sections: Record<string, SectionDef
   return def.render(props)
 }
 
-export function renderPage(data: PageData, sections: Record<string, SectionDef>) {
+// The page's look (palette, fonts, colours, background) when it changes any of them from the defaults, else undefined.
+// The storefront passes it to the shared header/footer so they match the page being viewed.
+const LOOK_KEYS = ['palette', 'font', 'brandColor', 'bgColor', 'textColor', 'bgImage', 'bgOverlay', 'headingFont', 'bodyFont', 'radius', 'buttonShape'] as const
+export function pageLook(data: PageData | undefined): Record<string, unknown> | undefined {
+  const p = data?.root?.props ?? {}
+  const look = Object.fromEntries(LOOK_KEYS.map((k) => [k, p[k] ?? pageRoot.defaultProps[k]]))
+  return LOOK_KEYS.some((k) => look[k] !== pageRoot.defaultProps[k]) ? look : undefined
+}
+
+export function renderPage(data: PageData, sections: Record<string, SectionDef>, look?: Record<string, unknown>) {
   return pageRoot.render({
     ...data.root?.props,
+    ...look,
     children: data.content.map((section, i) => <div key={section.props.id ?? i}>{renderSection(section, sections)}</div>),
   })
 }
