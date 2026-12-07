@@ -13,6 +13,7 @@ import type { InstalledApp } from '../builder/sections'
 import { accentVars, createSections, LAYOUT_SLUGS, pageMeta, pageRoot, TEMPLATE_SLUGS } from '../builder/sections'
 import type { CustomField, MetaobjectType, PageData } from '../builder/sections'
 import { AiSectionPanel } from '../builder/AiSection'
+import { BuilderGuide, guideSeen } from '../builder/BuilderGuide'
 import { AiChatPanel } from '../builder/AiChat'
 import { LibraryPanel } from '../builder/Library'
 import type { Saved } from '../builder/Library'
@@ -199,6 +200,7 @@ function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: strin
 export function PageEditorPage({ store, token, notify, param }: PageProps) {
   const base = `/stores/${store.slug}/pages/${param}`
   const [dirty, setDirty] = useState(false)
+  const [guide, setGuide] = useState(() => !guideSeen())
   // autosave (Wix / Framer): the draft is saved 2 s after the last edit; publishing stays a separate, explicit step
   const [savedAt, setSavedAt] = useState<Date | null>(null)
   const edits = useRef(0) // bumps on every edit, so a save that finishes after newer edits keeps "unsaved"
@@ -380,6 +382,7 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
 
   return (
     <div className="builder-screen embedded">
+      {guide ? <BuilderGuide onClose={() => setGuide(false)} /> : null}
       {image ? (
         <ImagePickerDialog
           slug={store.slug}
@@ -431,6 +434,9 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         }}
         renderHeaderActions={({ state }) => (
           <div className="builder-actions">
+            <button type="button" className="secondary guide-btn" onClick={() => setGuide(true)} title={t('How to edit a page')}>
+              <CircleHelp size={16} aria-hidden /> {t('Guide')}
+            </button>
             <select
               aria-label={t('Page')}
               value={page.id}

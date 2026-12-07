@@ -983,6 +983,12 @@ a.google-btn:hover {
 .quick-product { margin: auto; width: min(560px, calc(100vw - 32px)); border: 0; border-radius: 12px; padding: 20px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25); }
 .quick-product::backdrop { background: rgba(0, 0, 0, 0.35); }
 .quick-product h2 { margin: 0; }
+.builder-guide { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
+.builder-guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 24px; }
+.builder-guide h3 { margin: 12px 0 4px; font-size: 15px; }
+.builder-guide ul { margin: 0; padding-left: 18px; list-style: disc; line-height: 1.5; font-size: 14px; }
+.guide-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.builder-guide form { display: flex; justify-content: flex-end; margin-top: 16px; }
 .quick-product-image { max-height: 140px; max-width: 100%; object-fit: contain; border-radius: 8px; }
 .quick-product-collections { border: 1px solid var(--border); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 8px 16px; }
 

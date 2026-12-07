@@ -8,6 +8,8 @@ export const builder: Record<string, string> = {
   'Announcement banner': 'Thanh thông báo',
   Spacer: 'Khoảng trống',
   Multicolumn: 'Nhiều cột',
+  Guide: 'Hướng dẫn',
+  'How to edit a page': 'Cách sửa trang',
   '3D effect': 'Hiệu ứng 3D',
   'Tilt toward the mouse': 'Nghiêng theo chuột',
   'Float': 'Lơ lửng',
