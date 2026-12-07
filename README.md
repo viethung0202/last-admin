@@ -32,5 +32,12 @@ The admin UI is English or Vietnamese (Settings → Preferences, or the sign-in 
 `src/lib/i18n.ts` exports `t('English text', vars)`; translations live in `src/lib/vi/*.ts` keyed by the English text,
 so a missing entry shows English. Same word with another meaning: `t('Active|discount')`.
 The page editor's own UI uses Puck's `dictionary` prop (`src/lib/vi/puck.ts`).
+Backend errors arrive in English; `apiRequest` translates them once (`src/lib/vi/errors.ts`: exact messages, plus
+`ERROR_PATTERNS` for messages with a value inside). A new backend message: add it there.
+
+## Browser checks (local stack + Chrome, playwright-core)
+
+- `PAGE=<page id> npm run help`: walks the 13 tour steps; `--shots` retakes `public/help/*.jpg`.
+- `npm run test:drag`: drags a Heading into an empty Row column on a throwaway page and checks the saved draft.
 
 `src/builder/sections.tsx` and `sections.css` are identical copies in the storefront repo: change both.
