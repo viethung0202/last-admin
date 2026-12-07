@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { apiRequest, useMutation, useQuery } from '../lib/api'
+import { apiError, apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
 import type { AiJob, PageDetail, PageProps, PageSummary, TemplateSummary } from '../lib/types'
 import { LAYOUT_SLUGS, starterHome, starterLayout, starterTemplate, TEMPLATE_SLUGS } from '../builder/sections'
@@ -183,7 +183,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
                     {t('Use as home page')}
                   </button>
                 ) : j.status === 'FAILED' ? (
-                  <span className="badge critical">{t('Failed: {error}', { error: j.error ?? '' })}</span>
+                  <span className="badge critical">{t('Failed: {error}', { error: apiError(j.error ?? '') })}</span>
                 ) : (
                   <span className="badge">{j.id === jobId || running ? t('Generating…') : t(`${j.status}|job`)}</span>
                 )}

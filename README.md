@@ -38,6 +38,7 @@ Backend errors arrive in English; `apiRequest` translates them once (`src/lib/vi
 ## Browser checks (local stack + Chrome, playwright-core)
 
 - `PAGE=<page id> npm run help`: walks the 13 tour steps; `--shots` retakes `public/help/*.jpg`.
-- `npm run test:drag`: drags a Heading into an empty Row column on a throwaway page and checks the saved draft.
+- `npm run test:e2e`: on a throwaway page, drags a Heading into an empty Row column, undo/redo, publish (public API +
+  storefront show it), undo then restore the published version from History. Needs the storefront dev server too.
 
 `src/builder/sections.tsx` and `sections.css` are identical copies in the storefront repo: change both.

@@ -91,6 +91,13 @@ export const errors: Record<string, string> = {
   'brief must be 2 to 500 characters': 'Mô tả cần từ 2 đến 500 ký tự',
   'input is too large': 'Nội dung gửi lên quá lớn',
   'Job not found': 'Không tìm thấy lượt sinh AI',
+  // a job that failed in the worker (AiJob.error)
+  'The AI service did not answer in time. Try again later.': 'Dịch vụ AI không trả lời kịp. Hãy thử lại sau.',
+  'The AI service sent no edits': 'AI chưa đưa ra thay đổi nào. Hãy nói rõ hơn muốn sửa gì.',
+  'The AI service sent no description': 'AI chưa viết được mô tả. Hãy thử lại.',
+  'Timed out': 'Quá thời gian chờ',
+  'fetch failed': 'Không kết nối được dịch vụ AI',
+  'Unknown error': 'Lỗi không xác định',
 }
 
 const FIELDS: Record<string, string> = { title: 'tiêu đề', name: 'tên', slug: 'đường dẫn', email: 'email', password: 'mật khẩu', price: 'giá', compareAtPrice: 'giá gốc', stock: 'tồn kho', sku: 'SKU' }
@@ -120,5 +127,6 @@ export const ERROR_PATTERNS: Array<[RegExp, string | ((...m: string[]) => string
   [/^(.+) must be a date \(YYYY-MM-DD\)$/, '$1 phải là ngày (YYYY-MM-DD)'],
   [/^(.+) must be an image URL \(https:\/\/\.\.\.\)$/, '$1 phải là link ảnh (https://...)'],
   [/^(.+) must be a metaobject entry$/, '$1 phải là một mục metaobject'],
+  [/^The AI service answered HTTP (\d+)$/, 'Dịch vụ AI báo lỗi (HTTP $1)'],
   [/^(.+): unknown type "(.*)"$/, '$1: loại khối "$2" không tồn tại'],
 ]

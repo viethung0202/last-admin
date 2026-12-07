@@ -102,12 +102,27 @@ const safeSrc = (url: unknown) => (typeof url === 'string' && /^https?:\/\//i.te
 const safeHref = (url: unknown) =>
   typeof url === 'string' && /^(#\/|\/(?!\/)|https?:\/\/|mailto:)/i.test(url) ? url : undefined
 
-// Cloudinary uploads: modern format (AVIF/WebP), auto quality and a width ladder; other hosts load as they are
+// Cloudinary uploads and Unsplash photos (sample pages, the image library): modern format, auto quality and a
+// width ladder; other hosts load as they are
 const CLOUDINARY = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(.+)$/
-export const cdn = (url: string, width: number) => url.replace(CLOUDINARY, `$1f_auto,q_auto,c_limit,w_${width}/$2`)
+const UNSPLASH = /^https:\/\/images\.unsplash\.com\/[^?#]+$/
+const resizable = (url: string) => CLOUDINARY.test(url) || UNSPLASH.test(url.split('?')[0])
+export function cdn(url: string, width: number) {
+  if (CLOUDINARY.test(url)) return url.replace(CLOUDINARY, `$1f_auto,q_auto,c_limit,w_${width}/$2`)
+  if (!UNSPLASH.test(url.split('?')[0])) return url
+  // ponytail: drops h=; a cropped Unsplash link (w + h + fit=crop) loses its crop, fine for full photos
+  const u = new URL(url)
+  u.searchParams.delete('h')
+  u.searchParams.set('w', String(width))
+  u.searchParams.set('auto', 'format')
+  if (!u.searchParams.has('q')) u.searchParams.set('q', '75')
+  return u.href
+}
+// widest image the screen needs (CSS backgrounds have no srcset): phones get 800, big screens 1920
+const screenWidth = () => (typeof window === 'undefined' ? 1920 : Math.min(1920, Math.ceil((window.innerWidth * (window.devicePixelRatio || 1)) / 400) * 400))
 function Img({ src, alt, sizes = '100vw', eager }: { src?: string; alt: string; sizes?: string; eager?: boolean }) {
   if (!src) return null
-  const cloud = CLOUDINARY.test(src)
+  const cloud = resizable(src)
   return (
     <img
       src={cloud ? cdn(src, 1200) : src}
@@ -261,7 +276,7 @@ function styled(style: unknown, node: ReactNode): ReactNode {
   if (!classes.length) return node
   // React sets the value with style.setProperty, so a URL cannot add other declarations
   return (
-    <div className={`sec-style ${classes.join(' ')}`} style={image ? ({ '--sec-style-image': `url(${JSON.stringify(cdn(image, 1920))})` } as CSSProperties) : undefined}>
+    <div className={`sec-style ${classes.join(' ')}`} style={image ? ({ '--sec-style-image': `url(${JSON.stringify(cdn(image, screenWidth()))})` } as CSSProperties) : undefined}>
       {node}
     </div>
   )
@@ -553,11 +568,11 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         return (
           <section
             className={`sec-hero h-${p.height} a-${p.align}${img ? ' has-image' : ''}${model || scene ? ' has-3d' : ''}`}
-            style={img ? { backgroundImage: `linear-gradient(var(--sec-overlay),var(--sec-overlay)), url("${cdn(img, 1920)}")` } : undefined}
+            style={img ? { backgroundImage: `linear-gradient(var(--sec-overlay),var(--sec-overlay)), url("${cdn(img, screenWidth())}")` } : undefined}
           >
             {model || scene ? (
               <div className="sec-hero-3d">
-                {model ? <ModelViewer src={model} alt="" interactive={!ctx.editor} /> : null}
+                {model ? <ModelViewer src={model} alt={str(p.title)} interactive={!ctx.editor} /> : null}
                 {scene ? <iframe src={scene} title="3D" sandbox="allow-scripts allow-same-origin" loading="lazy" tabIndex={-1} /> : null}
               </div>
             ) : null}
@@ -1653,7 +1668,7 @@ export function lookStyle(p: Look): CSSProperties | undefined {
   if (heading) v['--sec-heading-font'] = heading
   const image = safeSrc(p.bgImage)
   if (image) {
-    v['--sec-page-image'] = `url(${JSON.stringify(cdn(image, 1920))})`
+    v['--sec-page-image'] = `url(${JSON.stringify(cdn(image, screenWidth()))})`
     v['--sec-page-veil'] = ({ light: '55%', strong: '88%' } as Record<string, string>)[p.bgOverlay as string] ?? '75%'
   }
   if (RADII[p.radius as string]) v['--sec-radius'] = RADII[p.radius as string]

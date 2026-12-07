@@ -1,5 +1,5 @@
 /* SHARED FILE: identical copy in admin/src/builder/ and storefront/src/builder/. */
-@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Lora:wght@500;600;700&display=swap');
+/* Fonts (Be Vietnam Pro, Lora): <link> in each app's index.html. */
 /* Page look: root props palette/font set these variables (see pageRoot in sections.tsx). */
 .sec-page, .sec-theme {
   --sec-bg: #fff; --sec-text: #121212; --sec-surface: #f3f3f3; --sec-muted: #6b6b6b;
