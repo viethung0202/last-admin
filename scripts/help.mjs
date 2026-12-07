@@ -49,11 +49,15 @@ if (process.argv.includes('--shots')) {
   const f = p.frameLocator('iframe').first()
   const side = () => p.locator('[class*="_Sidebar_"]:visible').last()
   const toLabel = async (text) => { await side().getByText(text, { exact: true }).first().scrollIntoViewIfNeeded() }
-  // only selects blocks (clicks near their corner) and switches panels: the draft is not changed
+  // only selects blocks and switches panels: the draft must not change (the save badge is checked at the end)
+  const status = () => p.locator('.save-status').first().textContent()
+  const before = await status()
   await shot('editor')
-  await f.locator('.sec-row').first().click({ position: { x: 8, y: 8 } }); await shot('blocks')
-  await f.locator('section').first().click({ position: { x: 20, y: 20 } }); await shot('edit')
-  await f.locator('.sec-stats').first().click({ position: { x: 5, y: 5 } })
+  // bottom-right corner of a block: the top-left one holds the "Change image" button, which would edit the draft
+  const select = async (sel) => { const el = f.locator(sel).first(); const b = await el.boundingBox(); await el.click({ position: { x: b.width - 12, y: b.height - 12 } }) }
+  await select('.sec-row'); await shot('blocks')
+  await select('.sec-hero'); await shot('edit')
+  await select('.sec-stats')
   await toLabel('Kiểu'); await shot('style')
   await side().getByText('Trang', { exact: true }).first().click(); await p.waitForTimeout(600)
   await toLabel('Font tiêu đề'); await shot('look')
@@ -64,6 +68,7 @@ if (process.argv.includes('--shots')) {
   await p.locator('[class*="_ViewportButton-inner_"]').nth(2).click()
   await p.locator('[class*="_NavItem_"] >> text=Thư viện').click(); await shot('library')
   await p.locator('[class*="_NavItem_"] >> text=Trợ lý AI').click(); await shot('ai')
+  if ((await status()) !== before) bad.push(`the draft changed while taking screenshots ("${before}" -> "${await status()}"): restore it`)
   await p.evaluate(() => (location.hash = '#/pagelist')); await p.waitForTimeout(2500); await shot('pages')
 }
 

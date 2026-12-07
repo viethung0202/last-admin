@@ -3,10 +3,11 @@ import { AppWindow, Award, Box, Boxes, ChartColumn, CircleHelp, Columns3, Databa
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType, ReactNode } from "react"
 import { blocksPlugin, createUsePuck, FieldLabel, outlinePlugin, Puck } from '@puckeditor/core'
-import { LayoutGrid, LayoutTemplate, ListTree, Sparkles } from 'lucide-react'
-import type { Config, Data } from '@puckeditor/core'
+import { ExternalLink, LayoutGrid, LayoutTemplate, ListTree, Save, Sparkles } from 'lucide-react'
+import type { Config, Data, Overrides } from '@puckeditor/core'
 import '@puckeditor/core/puck.css'
-import { API_URL, apiRequest, useMutation, useQuery } from '../lib/api'
+import { apiRequest, useMutation, useQuery } from '../lib/api'
+import { ShareLink } from '../components/ShareLink'
 import { formatDate, formatMoney, storefrontUrl } from '../lib/format'
 import type { Collection, PageDetail, PageProps, PageSummary, Product, TemplateDetail } from '../lib/types'
 import type { InstalledApp } from '../builder/sections'
@@ -107,29 +108,6 @@ function translateFields(fields: FieldMap, up?: Upload, nested: false | 'style' 
 const usePuck = createUsePuck()
 
 // how Google and Facebook will show the page (Shopify / Wix "search engine listing")
-// link to paste on Facebook / Zalo: the backend share page carries the preview tags, then opens the store page
-// (a storefront link has none: those crawlers don't run JavaScript). Not for header/footer/templates.
-function ShareLink({ shop, page }: { shop: string; page: string }) {
-  const url = `${API_URL}/stores/${shop}/site/${encodeURIComponent(page)}/share`
-  const [copied, setCopied] = useState(false)
-  return (
-    <div className="share-link">
-      <small>{t('Share link for Facebook, Zalo')}</small>
-      <div>
-        <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label={t('Share link for Facebook, Zalo')} />
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => navigator.clipboard.writeText(url).then(() => setCopied(true), () => undefined)}
-        >
-          {copied ? t('Copied') : t('Copy')}
-        </button>
-      </div>
-      <small className="muted">{t('Shows the published version. Re-publish, then use the Facebook Sharing Debugger to refresh an old preview.')}</small>
-    </div>
-  )
-}
-
 function SeoPreview({ site, shop, page }: { site: string; shop?: string; page?: string }) {
   const data = usePuck((s) => s.appState.data) as unknown as PageData
   const meta = pageMeta(data, site)
@@ -148,7 +126,7 @@ function SeoPreview({ site, shop, page }: { site: string; shop?: string; page?: 
           <strong>{meta.title}</strong>
         </div>
         <small className="muted">{t('Title {n}/60 · description {m}/160', { n: meta.title.length, m: meta.description.length })}</small>
-        {shop && page ? <ShareLink shop={shop} page={page} /> : null}
+        {shop && page ? <ShareLink shop={shop} path={encodeURIComponent(page)} note={t('Shows the published version. Re-publish, then use the Facebook Sharing Debugger to refresh an old preview.')} /> : null}
       </div>
     </FieldLabel>
   )
@@ -188,6 +166,15 @@ const CATEGORIES: Record<string, { title: string; components: string[] }> = {
   layout: { title: 'Header & footer', components: ['SiteHeader', 'SiteFooter'] },
 }
 
+// alt text for the image of these blocks, right under the image field. Added here, not in sections.tsx, because
+// the AI registry is exported from the section fields (ai/tools/export_registry.mjs) and must not change.
+const ALT_TYPES = new Set(['ImageWithText', 'Card'])
+function withAlt(type: string, fields: FieldMap): FieldMap {
+  if (!ALT_TYPES.has(type)) return fields
+  const alt = { type: 'text', label: t('Alt text (what the image shows)') }
+  return Object.fromEntries(Object.entries(fields).flatMap(([k, f]) => (k === 'imageUrl' ? [[k, f], ['alt', alt]] : [[k, f]]))) as FieldMap
+}
+
 function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: string, up?: Upload, extra: Record<string, FieldMap> = {}, page?: string): Config {
   const vars = accentVars(accent)
   const sections = createSections(ctx)
@@ -198,7 +185,7 @@ function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: strin
     components: Object.fromEntries(
       Object.entries(sections).map(([type, s]) => [
         type,
-        { label: t(s.label), fields: { ...translateFields(s.fields, up), ...extra[type] }, defaultProps: s.defaultProps, render: s.render },
+        { label: t(s.label), fields: withAlt(type, { ...translateFields(s.fields, up), ...extra[type] }), defaultProps: s.defaultProps, render: s.render },
       ]),
     ),
     root: {
@@ -247,11 +234,13 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
   })
 
   // installed third-party apps: their blocks join the block list
-  // back from the Collections tab opened by the "Create a collection" link: show the new one in the pickers
+  // back from the Collections tab opened by the "Create a collection" link: show the new one in the pickers.
+  // visibilitychange, not window focus: clicking from the canvas iframe into a field also focuses the window,
+  // and the refetch -> new config -> Puck rebuilding the fields would steal the focus from that field.
   useEffect(() => {
-    const onFocus = () => collectionsQuery.refetch()
-    addEventListener('focus', onFocus)
-    return () => removeEventListener('focus', onFocus)
+    const onShow = () => document.visibilityState === 'visible' && collectionsQuery.refetch()
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
   })
   const appsQuery = useQuery<InstalledApp[]>(['apps', store.slug], () => apiRequest(`/stores/${store.slug}/apps`), { initialData: [] })
   // custom data for the Product metafields / Metaobjects blocks
@@ -303,6 +292,45 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
     },
     // notify is left out on purpose: a new function each render would remount Puck's config
     [slug, productsQuery.data, collectionsQuery.data, appsQuery.data, metafieldsQuery.data, collectionFieldsQuery.data, metaobjectsQuery.data, savedQuery.data, store.currency, store.slug, store.name, store.theme?.logoUrl, store.theme?.accent, token],
+  )
+
+  // Puck's overrides are component types: a new object each render would remount the fields panel, and the
+  // field being typed in loses focus (first keystroke -> "unsaved" -> re-render). Built once per config.
+  const notifyRef = useRef(notify)
+  notifyRef.current = notify
+  const overrides = useMemo<Partial<Overrides>>(
+    () => ({
+      drawerItem: ({ name }) => {
+        const Icon = BLOCK_ICONS[name] ?? Puzzle
+        return (
+          <div className="block-tile">
+            <Icon size={22} strokeWidth={1.6} aria-hidden />
+            <span>{config.components[name]?.label ?? name}</span>
+          </div>
+        )
+      },
+      // "Collection" pickers (Product grid, Collection metafields): a way to make a new one without leaving the draft
+      fieldTypes: {
+        select: ({ children, name }) =>
+          name === 'collection' ? (
+            <>
+              {children}
+              <a className="field-link" href="#/collections" target="_blank" rel="noreferrer">
+                + {t('Create a collection')} ↗
+              </a>
+            </>
+          ) : (
+            children
+          ),
+      },
+      fields: ({ children }) => (
+        <>
+          <AiSectionPanel slug={store.slug} token={token} notify={(m) => notifyRef.current(m)} />
+          {children}
+        </>
+      ),
+    }),
+    [config, store.slug, token],
   )
 
   // left rail: Blocks, Outline, then the AI assistant that edits this page from chat
@@ -445,41 +473,12 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         dictionary={puckDictionary}
         height="100%"
         onChange={onEdit}
-        overrides={{
-          drawerItem: ({ name }) => {
-            const Icon = BLOCK_ICONS[name] ?? Puzzle
-            return (
-              <div className="block-tile">
-                <Icon size={22} strokeWidth={1.6} aria-hidden />
-                <span>{config.components[name]?.label ?? name}</span>
-              </div>
-            )
-          },
-          // "Collection" pickers (Product grid, Collection metafields): a way to make a new one without leaving the draft
-          fieldTypes: {
-            select: ({ children, name }) =>
-              name === 'collection' ? (
-                <>
-                  {children}
-                  <a className="field-link" href="#/collections" target="_blank" rel="noreferrer">
-                    + {t('Create a collection')} ↗
-                  </a>
-                </>
-              ) : (
-                children
-              ),
-          },
-          fields: ({ children }) => (
-            <>
-              <AiSectionPanel slug={store.slug} token={token} notify={notify} />
-              {children}
-            </>
-          ),
-        }}
+        overrides={overrides}
         renderHeaderActions={({ state }) => (
           <div className="builder-actions">
-            <button type="button" className="secondary guide-btn" onClick={() => setGuide(true)} title={t('Step-by-step tour of the editor')}>
-              <CircleHelp size={16} aria-hidden /> {t('Guide')}
+            {/* secondary actions are icons (name on hover) so the bar fits one row at 1280px */}
+            <button type="button" className="secondary icon-btn guide-btn" onClick={() => setGuide(true)} title={t('Step-by-step tour of the editor')} aria-label={t('Guide')}>
+              <CircleHelp size={17} aria-hidden />
             </button>
             <select
               aria-label={t('Page')}
@@ -495,13 +494,14 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
               ))}
             </select>
             <a
-              className="btn secondary view-customer"
+              className="btn secondary icon-btn view-customer"
               href={storefrontUrl(store, customerPath)}
               target="_blank"
               rel="noreferrer"
-              title={t('Opens the store as a shopper sees it: the published version, not this draft')}
+              title={`${t('View as customer')}: ${t('Opens the store as a shopper sees it: the published version, not this draft')}`}
+              aria-label={t('View as customer')}
             >
-              {t('View as customer')} ↗
+              <ExternalLink size={17} aria-hidden />
             </a>
             <span className={page.publishedVersion ? 'badge success' : 'badge'}>
               {page.publishedVersion ? t('Live v{version}', { version: page.publishedVersion.version }) : t('Not published')}
@@ -528,8 +528,8 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
                 </option>
               ))}
             </select>
-            <button type="button" className="secondary" disabled={busy} onClick={() => saveMutation.mutate(state.data).catch(() => undefined)}>
-              {t('Save draft')}
+            <button type="button" className="secondary icon-btn" disabled={busy} onClick={() => saveMutation.mutate(state.data).catch(() => undefined)} title={`${t('Save draft')} (Ctrl+S)`} aria-label={t('Save draft')}>
+              <Save size={17} aria-hidden />
             </button>
             <button type="button" className="publish-btn" disabled={busy} onClick={() => publishMutation.mutate(state.data).catch(() => undefined)}>
               {t('Publish')}

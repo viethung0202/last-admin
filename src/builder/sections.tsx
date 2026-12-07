@@ -96,6 +96,8 @@ export const NESTED_TYPES = ['Card', 'RichText', 'Banner', 'Heading', 'Button', 
 const COLUMN_SLOTS = ['c1', 'c2', 'c3', 'c4']
 
 // Only http(s) images and same-site / http(s) / mailto links ever reach the DOM.
+// Image with text / Card: the editor's alt field (admin-only, so the AI registry stays the same), else the heading
+const altOf = (p: Record<string, unknown>) => str(p.alt).trim() || (typeof p.title === 'string' ? p.title : '')
 const safeSrc = (url: unknown) => (typeof url === 'string' && /^https?:\/\//i.test(url) ? url : undefined)
 const safeHref = (url: unknown) =>
   typeof url === 'string' && /^(#\/|\/(?!\/)|https?:\/\/|mailto:)/i.test(url) ? url : undefined
@@ -591,7 +593,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       render: (p) => (
         <section className={`sec-iwt img-${p.imagePosition}`}>
           <div className="sec-iwt-media">
-            {safeSrc(p.imageUrl) ? <Img src={safeSrc(p.imageUrl)} alt={typeof p.title === 'string' ? p.title : ''} /> : null}
+            {safeSrc(p.imageUrl) ? <Img src={safeSrc(p.imageUrl)} alt={altOf(p)} /> : null}
             {imageTool(p.id)}
           </div>
           <div className="sec-iwt-text">
@@ -731,7 +733,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       defaultProps: { imageUrl: '', title: 'Card heading', text: 'A short line about this.', buttonLabel: '', buttonLink: '' },
       render: (p) => (
         <div className="sec-card-block">
-          {safeSrc(p.imageUrl) ? <Img src={safeSrc(p.imageUrl)} alt={typeof p.title === 'string' ? p.title : ''} /> : null}
+          {safeSrc(p.imageUrl) ? <Img src={safeSrc(p.imageUrl)} alt={altOf(p)} /> : null}
           {imageTool(p.id)}
           {p.title ? <h3>{p.title}</h3> : null}
           {paragraphs(p.text)}

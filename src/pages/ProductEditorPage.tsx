@@ -5,6 +5,7 @@ import { t } from '../lib/i18n'
 import { AiDescribeButton } from '../builder/AiDescribe'
 import { UploadButton } from '../lib/upload'
 import { ModelField } from '../builder/ModelField'
+import { ShareLink } from '../components/ShareLink'
 import { CustomFieldInput } from '../components/CustomFieldInput'
 import { VariantsEditor, blankRow } from '../components/VariantsEditor'
 import type { Option, Row } from '../components/VariantsEditor'
@@ -378,6 +379,9 @@ export function ProductEditorPage({ store, token, notify, param }: PageProps) {
               {t('Meta description')}
               <textarea value={form.seoDescription} onChange={(e) => set('seoDescription', e.target.value)} />
             </label>
+            {!isNew ? (
+              <ShareLink shop={store.slug} path={`products/${param}`} note={t('Uses the saved title, description and first photo. Only products with status Active can be shared.')} />
+            ) : null}
           </div>
         </div>
 

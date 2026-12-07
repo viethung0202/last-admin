@@ -17,7 +17,7 @@ const CHAPTERS: Chapter[] = [
         'Bấm biểu tượng Page Builder ở thanh bên trái admin. Phía trên có các tab: «Trình chỉnh sửa» (sửa trang), «Trang» (danh sách trang), «Giao diện» (logo, menu, màu chung), «Ứng dụng» (khối từ ứng dụng ngoài) và «Hướng dẫn» (tài liệu này).',
         'Tab «Trình chỉnh sửa» mở trang chủ. Đổi sang trang khác bằng ô chọn trang trên thanh công cụ.',
         'Màn hình chia 3 phần: bên trái là công cụ (Khối, Bố cục, Thư viện, Trợ lý AI), ở giữa là trang đang sửa, bên phải là cài đặt.',
-        'Lần đầu mở trình sửa, hướng dẫn từng bước tự chạy. Muốn xem lại, bấm nút «Hướng dẫn» trên thanh công cụ.',
+        'Lần đầu mở trình sửa, hướng dẫn từng bước tự chạy. Muốn xem lại, bấm nút dấu hỏi (?) trên thanh công cụ.',
       ],
     },
     en: {
@@ -27,7 +27,7 @@ const CHAPTERS: Chapter[] = [
         'Click the Page Builder icon in the admin sidebar. The tabs at the top: «Editor» (edit a page), «Pages» (all pages), «Theme» (logo, menu, shared colours), «Apps» (blocks from other apps) and «Guide» (this manual).',
         '«Editor» opens the home page. Switch pages with the page picker in the toolbar.',
         'The screen has three parts: tools on the left (Blocks, Outline, Library, AI assistant), the page in the middle, settings on the right.',
-        'The first time you open the editor a step-by-step tour runs. Replay it with the «Guide» button in the toolbar.',
+        'The first time you open the editor a step-by-step tour runs. Replay it with the question-mark (?) button in the toolbar.',
       ],
     },
   },
@@ -286,20 +286,20 @@ const CHAPTERS: Chapter[] = [
     vi: {
       title: 'Lưu, xuất bản và lịch sử',
       steps: [
-        'Bản nháp tự lưu 2 giây sau lần sửa cuối, nhãn trên thanh công cụ báo «Đã lưu». Ctrl+S hoặc «Lưu bản nháp» để lưu ngay.',
+        'Bản nháp tự lưu 2 giây sau lần sửa cuối, nhãn trên thanh công cụ báo «Đã lưu». Ctrl+S hoặc nút đĩa mềm (Lưu bản nháp) để lưu ngay.',
         '«Xuất bản»: khách thấy thay đổi. Nhãn «Đang hiển thị vN» cho biết phiên bản đang chạy.',
         '«Lịch sử (n)»: chọn một phiên bản cũ để đưa nó về bản nháp, xuất bản lại nếu muốn quay về.',
-        '«Xem như khách hàng» mở cửa hàng ở tab mới, đúng bản đã xuất bản.',
+        'Nút mũi tên ra ngoài (Xem như khách hàng) mở cửa hàng ở tab mới, đúng bản đã xuất bản.',
       ],
       tips: ['Rời trang khi còn thay đổi chưa lưu, trình duyệt sẽ hỏi lại.'],
     },
     en: {
       title: 'Save, publish and history',
       steps: [
-        'Drafts save 2 seconds after your last edit; the toolbar says «Saved». Ctrl+S or «Save draft» saves now.',
+        'Drafts save 2 seconds after your last edit; the toolbar says «Saved». Ctrl+S or the floppy-disk button (Save draft) saves now.',
         '«Publish» makes it live. «Live vN» shows which version is running.',
         '«History (n)»: pick an older version to load it into the draft, publish it to roll back.',
-        '«View as customer» opens the store in a new tab with the published version.',
+        'The arrow-out button (View as customer) opens the store in a new tab with the published version.',
       ],
       tips: ['Leaving with unsaved changes, the browser asks first.'],
     },

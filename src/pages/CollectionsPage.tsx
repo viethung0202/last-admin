@@ -4,6 +4,8 @@ import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { t } from '../lib/i18n'
 import type { Collection, MetafieldDefinition, MetafieldValues, PageProps, Product } from '../lib/types'
 import { CustomFieldInput } from '../components/CustomFieldInput'
+import { shareUrl } from '../components/ShareLink'
+import { Share2 } from 'lucide-react'
 
 export function CollectionsPage({ store, token, notify }: PageProps) {
   const [name, setName] = useState('')
@@ -147,6 +149,20 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
                     onClick={() => setPicking(picking?.id === collection.id ? null : { id: collection.id, ids: inCollection(collection.id), q: '' })}
                   >
                     {t('Products')}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary icon-btn"
+                    title={t('Copy the share link for Facebook, Zalo')}
+                    aria-label={t('Copy the share link for Facebook, Zalo')}
+                    onClick={() =>
+                      navigator.clipboard.writeText(shareUrl(store.slug, `collections/${encodeURIComponent(collection.slug)}`)).then(
+                        () => notify(t('Share link copied')),
+                        () => notify(shareUrl(store.slug, `collections/${encodeURIComponent(collection.slug)}`)),
+                      )
+                    }
+                  >
+                    <Share2 size={16} aria-hidden />
                   </button>
                   {defsQuery.data.length > 0 ? (
                     <button type="button" className="secondary" onClick={() => setFields(fields?.id === collection.id ? null : { id: collection.id, values: collection.metafields ?? {} })}>

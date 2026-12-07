@@ -65,8 +65,8 @@ const STEPS: Step[] = [
   },
   {
     target: q('.view-customer'),
-    vi: ['Xem như khách hàng', 'Mở cửa hàng ở tab mới, đúng như khách thấy: đó là bản đã xuất bản, không phải bản nháp.'],
-    en: ['View as customer', 'Opens the store in a new tab as shoppers see it: the published version, not the draft.'],
+    vi: ['Xem như khách hàng', 'Nút này mở cửa hàng ở tab mới, đúng như khách thấy: đó là bản đã xuất bản, không phải bản nháp.'],
+    en: ['View as customer', 'This button opens the store in a new tab as shoppers see it: the published version, not the draft.'],
   },
   {
     target: q('.publish-btn'),

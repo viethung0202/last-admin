@@ -851,14 +851,21 @@ button.fit {
 .builder-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .builder-actions select {
   width: auto;
   max-width: 150px;
 }
+.builder-actions .badge { white-space: nowrap; }
+/* Puck's header is 3 equal columns with the title centred: give the actions the room they need instead */
+.builder-screen [class*='_PuckHeader-inner_'] { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.builder-screen [class*='_PuckHeader-title_'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* square icon buttons (name in title/aria-label) */
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: 36px; height: 36px; flex: none; }
 
 .sf-root {
   min-height: 100%;
