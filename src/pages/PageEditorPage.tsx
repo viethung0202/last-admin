@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { AppWindow, Award, Box, Boxes, ChartColumn, CircleHelp, Columns3, Database, FileText, FolderOpen, GalleryHorizontal, Heading, Image, Images, LayoutList, LayoutPanelLeft, Link2, MapPin, Megaphone, Minus, MousePointerClick, MoveVertical, PanelBottom, PanelTop, PanelsTopLeft, Puzzle, Quote, Scale, Shapes, ShoppingBag, SquareStack, Tag, Timer, Type, Video } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import type { ComponentType, ReactNode } from "react"
 import { blocksPlugin, createUsePuck, FieldLabel, outlinePlugin, Puck } from '@puckeditor/core'
 import { LayoutGrid, LayoutTemplate, ListTree, Sparkles } from 'lucide-react'
@@ -86,7 +88,7 @@ function translateFields(fields: FieldMap, up?: Upload, nested: false | 'style' 
   return Object.fromEntries(
     Object.entries(fields).map(([key, f]) => [
       key,
-      up && /^(imageUrl|beforeUrl|afterUrl|ogImage)$/.test(key)
+      up && /^(imageUrl|beforeUrl|afterUrl|ogImage|bgImage)$/.test(key)
         ? imageField(t(f.label), up)
         : /^(brandColor|bgColor|textColor)$/.test(key)
           ? colorField(t(f.label))
@@ -148,6 +150,9 @@ function ProductsField({ products, onEdit }: { products: Product[]; onEdit: (tar
     </FieldLabel>
   )
 }
+
+// block list as icon tiles (Elementor / Webflow add panel); app blocks get the puzzle piece
+const BLOCK_ICONS: Record<string, LucideIcon> = { Row: Columns3, Heading: Heading, Button: MousePointerClick, Image: Image, Divider: Minus, Hero: PanelTop, ImageWithText: LayoutPanelLeft, RichText: Type, Banner: Megaphone, Columns: LayoutGrid, Card: SquareStack, Gallery: Images, Video: Video, Map: MapPin, Synced: Link2, Spacer: MoveVertical, ProductGrid: ShoppingBag, CollectionList: FolderOpen, Lookbook: Tag, ProductMain: Box, CollectionMain: LayoutList, ProductMetafields: FileText, CollectionMetafields: FileText, Metaobjects: Database, Slideshow: GalleryHorizontal, Tabs: PanelsTopLeft, FAQ: CircleHelp, BeforeAfter: Scale, Stats: ChartColumn, Countdown: Timer, Features: Sparkles, Testimonials: Quote, LogoList: Award, Model3D: Boxes, Spline3D: Shapes, SiteHeader: AppWindow, SiteFooter: PanelBottom }
 
 // left "Blocks" list in groups (Elementor-style); app blocks fall into Puck's "Other"
 const CATEGORIES: Record<string, { title: string; components: string[] }> = {
@@ -408,6 +413,15 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         height="100%"
         onChange={onEdit}
         overrides={{
+          drawerItem: ({ name }) => {
+            const Icon = BLOCK_ICONS[name] ?? Puzzle
+            return (
+              <div className="block-tile">
+                <Icon size={22} strokeWidth={1.6} aria-hidden />
+                <span>{config.components[name]?.label ?? name}</span>
+              </div>
+            )
+          },
           fields: ({ children }) => (
             <>
               <AiSectionPanel slug={store.slug} token={token} notify={notify} />

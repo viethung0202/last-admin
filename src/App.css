@@ -902,6 +902,18 @@ textarea.mono { font-family: ui-monospace, monospace; font-size: 12px; }
   font: inherit;
 }
 
+/* page editor block list: icon tiles in two columns (drawerItem override in PageEditorPage) */
+[class*='_Drawer_']:has(.block-tile) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+[class*='_Drawer_'] [class*='_DrawerItem_'] { height: 100%; }
+.block-tile {
+  display: grid; justify-items: center; align-content: center; gap: 6px; height: 100%; min-height: 76px; padding: 10px 6px; box-sizing: border-box;
+  border: 1px solid var(--puck-color-grey-09, #ddd); border-radius: 8px; background: #fff; color: #303030;
+  font-size: 12px; line-height: 1.25; text-align: center; cursor: grab; transition: border-color .15s, color .15s, box-shadow .15s;
+}
+.block-tile svg { color: #5c5f62; }
+.block-tile:hover { border-color: var(--puck-color-azure-05, #2563eb); color: var(--puck-color-azure-04, #1d4ed8); box-shadow: 0 2px 8px rgba(0, 0, 0, .06); }
+.block-tile:hover svg { color: inherit; }
+
 /* brand colour fields: picker + hex */
 .puck-color-field { align-items: center; }
 .puck-color-field input[type='color'] { width: 44px; height: 40px; padding: 2px; border: 1px solid var(--puck-color-grey-09, #ccc); border-radius: 4px; background: none; }

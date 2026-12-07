@@ -179,7 +179,7 @@ export function ModelViewer({ src, alt, interactive, rotate = true }: { src: str
 }
 
 // "3D effects" on the page: cards tilt toward the mouse (the CSS reads --rx/--ry), hero and images get depth on scroll
-const TILT = '.sec-card, .card, .sec-card-block, .sec-quote, .sec-gallery-item'
+const TILT = '.sec-card, .card, .sec-card-block, .sec-quote, .sec-gallery-item, .e-tilt'
 function tiltCards(el: HTMLDivElement | null) {
   if (!el || el.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const cardOf = (e: PointerEvent) => (e.target instanceof Element ? (e.target.closest(TILT) as HTMLElement | null) : null)
@@ -221,7 +221,7 @@ const STYLE_OPTIONS = {
   align: ['auto', 'left', 'center', 'right'],
   width: ['auto', 'narrow', 'full'],
   hide: ['none', 'mobile', 'desktop'],
-  animation: ['none', 'fade', 'slide-up', 'zoom', 'slide-left', 'slide-right'],
+  animation: ['none', 'fade', 'slide-up', 'zoom', 'slide-left', 'slide-right', 'flip-up', 'swing', 'depth'],
   // phones only (max-width 750px), on top of the above
   mobileAlign: ['auto', 'left', 'center', 'right'],
   mobileSpace: ['auto', 'none', 'small'],
@@ -781,14 +781,15 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         link: { type: 'text', label: 'Link (optional)' },
         ratio: { type: 'select', label: 'Shape', options: [{ label: 'Original', value: 'auto' }, { label: 'Square', value: 'square' }, { label: 'Landscape 4:3', value: 'landscape' }, { label: 'Wide 16:9', value: 'wide' }, { label: 'Portrait 3:4', value: 'portrait' }] },
         width: { type: 'radio', label: 'Width', options: opts('full', 'medium', 'small') },
+        effect: { type: 'select', label: '3D effect', options: [{ label: 'None', value: 'none' }, { label: 'Tilt toward the mouse', value: 'tilt' }, { label: 'Float', value: 'float' }, { label: 'Turn while scrolling', value: 'turn' }] },
       },
-      defaultProps: { imageUrl: '', alt: '', caption: '', link: '', ratio: 'auto', width: 'full' },
+      defaultProps: { imageUrl: '', alt: '', caption: '', link: '', ratio: 'auto', width: 'full', effect: 'none' },
       render: (p) => {
         const src = safeSrc(p.imageUrl)
         const img = src ? <Img src={src} alt={str(p.alt)} /> : <div className="sec-placeholder" />
         const href = safeHref(p.link)
         return (
-          <figure className={`sec-el sec-image r-${p.ratio} w-${p.width}`}>
+          <figure className={`sec-el sec-image r-${p.ratio} w-${p.width}${['tilt', 'float', 'turn'].includes(p.effect) ? ` e-${p.effect}` : ''}`}>
             {imageTool(p.id)}
             {href ? <a href={href}>{img}</a> : img}
             {txt(p.caption) ? <figcaption className="sec-muted">{txt(p.caption)}</figcaption> : null}
@@ -1635,7 +1636,7 @@ const isLight = (c: string) => {
   return 0.299 * r + 0.587 * g + 0.114 * b > 160
 }
 const fontStack = (name: unknown, fallback: string) => (GOOGLE_FONTS.includes(name as string) ? `'${name}', ${fallback}` : undefined)
-type Look = { brandColor?: unknown; bgColor?: unknown; textColor?: unknown; headingFont?: unknown; bodyFont?: unknown; radius?: unknown; buttonShape?: unknown }
+type Look = { bgImage?: unknown; bgOverlay?: unknown; brandColor?: unknown; bgColor?: unknown; textColor?: unknown; headingFont?: unknown; bodyFont?: unknown; radius?: unknown; buttonShape?: unknown }
 
 export function lookStyle(p: Look): CSSProperties | undefined {
   const v: Record<string, string> = {}
@@ -1646,6 +1647,11 @@ export function lookStyle(p: Look): CSSProperties | undefined {
   const heading = fontStack(p.headingFont, 'serif, system-ui'), body = fontStack(p.bodyFont, 'system-ui, sans-serif')
   if (body) v['--sec-body-font'] = body // headings follow it unless they have their own (or the palette's serif)
   if (heading) v['--sec-heading-font'] = heading
+  const image = safeSrc(p.bgImage)
+  if (image) {
+    v['--sec-page-image'] = `url(${JSON.stringify(cdn(image, 1920))})`
+    v['--sec-page-veil'] = ({ light: '55%', strong: '88%' } as Record<string, string>)[p.bgOverlay as string] ?? '75%'
+  }
   if (RADII[p.radius as string]) v['--sec-radius'] = RADII[p.radius as string]
   if (BUTTON_SHAPES[p.buttonShape as string]) v['--sec-btn-radius'] = BUTTON_SHAPES[p.buttonShape as string]
   return Object.keys(v).length ? (v as CSSProperties) : undefined
@@ -1669,6 +1675,8 @@ export const pageRoot = {
     brandColor: colorOpt('Brand color (buttons, accents)'),
     bgColor: colorOpt('Background color'),
     textColor: colorOpt('Text color'),
+    bgImage: { type: 'text', label: 'Background image (whole page)' },
+    bgOverlay: { type: 'radio', label: 'Background image veil', options: [{ label: 'Light', value: 'light' }, { label: 'Medium', value: 'medium' }, { label: 'Strong', value: 'strong' }] },
     headingFont: choice('Heading font', GOOGLE_FONTS),
     bodyFont: choice('Body font', GOOGLE_FONTS),
     radius: { type: 'select', label: 'Corners', options: [{ label: 'From palette', value: '' }, ...opts('none', 'small', 'medium', 'large')] },
@@ -1679,9 +1687,10 @@ export const pageRoot = {
     seoDescription: { type: 'textarea', label: 'SEO description (about 160 characters)' },
     ogImage: { type: 'text', label: 'Share image URL (Facebook, Zalo)' },
   } satisfies Record<string, Field>,
-  defaultProps: { palette: 'default', font: 'sans', brandColor: '', bgColor: '', textColor: '', headingFont: '', bodyFont: '', radius: '', buttonShape: '', effects: 'off', seoTitle: '', seoDescription: '', ogImage: '' },
+  defaultProps: { palette: 'default', font: 'sans', brandColor: '', bgColor: '', textColor: '', bgImage: '', bgOverlay: 'medium', headingFont: '', bodyFont: '', radius: '', buttonShape: '', effects: 'off', seoTitle: '', seoDescription: '', ogImage: '' },
   render: ({ children, palette, font, effects, ...look }: Look & { children?: ReactNode; palette?: unknown; font?: unknown; effects?: unknown }) => (
-    <div className={`sec-page${effects === 'on' ? ' fx-3d' : ''} ${lookClass(palette, font)}`} style={lookStyle(look)} ref={effects === 'on' ? tiltCards : undefined}>
+    // tiltCards always listens: Image blocks can tilt on their own; other cards only move under .fx-3d (CSS)
+    <div className={`sec-page${effects === 'on' ? ' fx-3d' : ''}${safeSrc(look.bgImage) ? ' has-bg-image' : ''} ${lookClass(palette, font)}`} style={lookStyle(look)} ref={tiltCards}>
       <FontLinks fonts={[look.headingFont, look.bodyFont]} />
       {children}
     </div>

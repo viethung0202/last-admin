@@ -292,6 +292,7 @@ body:has(.sec-page) { overflow-x: clip; }
 
 /* FAQ, testimonials: readable widths and surfaces from the palette */
 .sec-faq details { border-color: color-mix(in srgb, var(--sec-text) 14%, transparent); padding: 18px 0; }
+@media (max-width: 750px) { .sec-grid:has(> .sec-quote) { grid-template-columns: 1fr; } } /* quotes are long: one per row on phones */
 .sec-quote { background: var(--sec-surface); border-radius: var(--sec-radius); padding: 28px; }
 .sec-quote figcaption { font-weight: 600; }
 .sec-card-block { border-radius: var(--sec-radius); }
@@ -420,15 +421,48 @@ model-viewer::part(default-progress-bar) { display: none; }
 @keyframes sec-in-zoom { from { opacity: 0; transform: scale(.88); } }
 @keyframes sec-in-slide-left { from { opacity: 0; transform: translateX(-72px); } }
 @keyframes sec-in-slide-right { from { opacity: 0; transform: translateX(72px); } }
-.sec-style:is(.anim-fade, .anim-slide-up, .anim-zoom, .anim-slide-left, .anim-slide-right) { animation: .9s cubic-bezier(.2, .7, .2, 1) both; }
+.sec-style:is(.anim-fade, .anim-slide-up, .anim-zoom, .anim-slide-left, .anim-slide-right, .anim-flip-up, .anim-swing, .anim-depth) { animation: .9s cubic-bezier(.2, .7, .2, 1) both; }
 .sec-style.anim-fade { animation-name: sec-in-fade; }
 .sec-style.anim-slide-up { animation-name: sec-in-slide-up; }
 .sec-style.anim-zoom { animation-name: sec-in-zoom; }
 .sec-style.anim-slide-left { animation-name: sec-in-slide-left; }
 .sec-style.anim-slide-right { animation-name: sec-in-slide-right; }
+/* 3D entrances: the block turns in from a tilted plane */
+@keyframes sec-in-flip-up { from { opacity: 0; transform: perspective(1200px) rotateX(38deg) translateY(60px); transform-origin: 50% 100%; } }
+@keyframes sec-in-swing { from { opacity: 0; transform: perspective(1200px) rotateY(-32deg) translateX(-40px); transform-origin: 0 50%; } }
+@keyframes sec-in-depth { from { opacity: 0; transform: perspective(1200px) translateZ(-260px); filter: blur(6px); } }
+.sec-style.anim-flip-up { animation-name: sec-in-flip-up; }
+.sec-style.anim-swing { animation-name: sec-in-swing; }
+.sec-style.anim-depth { animation-name: sec-in-depth; }
+
+/* Image block 3D effects */
+.sec-image.e-tilt :is(img, .sec-placeholder) {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(var(--tilt-scale, 1));
+  transition: transform .2s ease-out, box-shadow .3s; box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .45);
+}
+.sec-image.e-tilt:hover { --tilt-scale: 1.02; }
+.sec-image.e-tilt:hover :is(img, .sec-placeholder) { box-shadow: 0 34px 60px -24px rgba(0, 0, 0, .5); }
+@keyframes sec-float { 0%, 100% { transform: perspective(900px) translateY(0) rotateX(2deg) rotateY(-4deg); } 50% { transform: perspective(900px) translateY(-14px) rotateX(-2deg) rotateY(4deg); } }
+.sec-image.e-float :is(img, .sec-placeholder) { animation: sec-float 7s ease-in-out infinite; box-shadow: 0 30px 50px -28px rgba(0, 0, 0, .45); }
+@supports (animation-timeline: view()) {
+  @keyframes sec-turn { from { transform: perspective(1000px) rotateY(24deg) rotateX(6deg) scale(.92); } to { transform: perspective(1000px) rotateY(-24deg) rotateX(-6deg) scale(.92); } }
+  .sec-image.e-turn :is(img, .sec-placeholder) { animation: sec-turn linear both; animation-timeline: view(); animation-range: cover; box-shadow: 0 30px 50px -28px rgba(0, 0, 0, .45); }
+}
+
+/* Page background image (root bgImage): fixed behind the whole page, veiled with the page colour so text stays readable */
+.sec-page.has-bg-image { position: relative; isolation: isolate; }
+.sec-page.has-bg-image::before {
+  content: ''; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw);
+  background: linear-gradient(color-mix(in srgb, var(--sec-bg) var(--sec-page-veil, 75%), transparent), color-mix(in srgb, var(--sec-bg) var(--sec-page-veil, 75%), transparent)), var(--sec-page-image) center / cover fixed;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sec-image:is(.e-float, .e-turn) :is(img, .sec-placeholder) { animation: none; }
+  .sec-page.has-bg-image::before { background-attachment: scroll; }
+}
+
 /* plays as the block scrolls into view where the browser can; otherwise once on load */
 @supports (animation-timeline: view()) {
-  .sec-style:is(.anim-fade, .anim-slide-up, .anim-zoom, .anim-slide-left, .anim-slide-right) {
+  .sec-style:is(.anim-fade, .anim-slide-up, .anim-zoom, .anim-slide-left, .anim-slide-right, .anim-flip-up, .anim-swing, .anim-depth) {
     animation-duration: auto; animation-timing-function: linear; animation-timeline: view(); animation-range: entry 0% entry 70%;
   }
 }
