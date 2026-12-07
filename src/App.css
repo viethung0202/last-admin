@@ -902,6 +902,23 @@ textarea.mono { font-family: ui-monospace, monospace; font-size: 12px; }
   font: inherit;
 }
 
+/* brand colour fields: picker + hex */
+.puck-color-field { align-items: center; }
+.puck-color-field input[type='color'] { width: 44px; height: 40px; padding: 2px; border: 1px solid var(--puck-color-grey-09, #ccc); border-radius: 4px; background: none; }
+.puck-color-field input:not([type='color']) { width: 100px; min-width: 0; padding: 10px; border: 1px solid var(--puck-color-grey-09, #ccc); border-radius: 4px; font: inherit; font-family: ui-monospace, monospace; }
+
+/* SEO field: Google result + share card */
+.seo-preview { display: grid; gap: 10px; }
+.seo-google { display: grid; gap: 2px; padding: 12px; border: 1px solid #e3e3e3; border-radius: 8px; background: #fff; font-family: Arial, sans-serif; }
+.seo-google small { color: #4d5156; font-size: 12px; }
+.seo-google strong { color: #1a0dab; font-size: 17px; font-weight: 400; line-height: 1.3; }
+.seo-google p { margin: 0; color: #4d5156; font-size: 13px; line-height: 1.5; }
+.seo-share { display: grid; border: 1px solid #dadde1; border-radius: 8px; overflow: hidden; background: #f0f2f5; font-family: Helvetica, Arial, sans-serif; }
+.seo-share img, .seo-noimg { width: 100%; aspect-ratio: 1.91 / 1; object-fit: cover; background: #e4e6eb; }
+.seo-noimg { display: grid; place-items: center; color: #65676b; font-size: 13px; }
+.seo-share small { padding: 8px 12px 0; color: #65676b; font-size: 11px; }
+.seo-share strong { padding: 2px 12px 10px; color: #050505; font-size: 15px; }
+
 /* ---- sign-in extras: forgot password, Google ---- */
 button.text-link,
 button.text-link:hover:not(:disabled) {

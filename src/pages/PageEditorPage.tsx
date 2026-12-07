@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { ComponentType, ReactNode } from "react"
 import { blocksPlugin, createUsePuck, FieldLabel, outlinePlugin, Puck } from '@puckeditor/core'
 import { LayoutGrid, LayoutTemplate, ListTree, Sparkles } from 'lucide-react'
@@ -8,8 +8,8 @@ import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate, formatMoney, storefrontUrl } from '../lib/format'
 import type { Collection, PageDetail, PageProps, PageSummary, Product, TemplateDetail } from '../lib/types'
 import type { InstalledApp } from '../builder/sections'
-import { accentVars, createSections, LAYOUT_SLUGS, pageRoot, TEMPLATE_SLUGS } from '../builder/sections'
-import type { CustomField, MetaobjectType } from '../builder/sections'
+import { accentVars, createSections, LAYOUT_SLUGS, pageMeta, pageRoot, TEMPLATE_SLUGS } from '../builder/sections'
+import type { CustomField, MetaobjectType, PageData } from '../builder/sections'
 import { AiSectionPanel } from '../builder/AiSection'
 import { AiChatPanel } from '../builder/AiChat'
 import { LibraryPanel } from '../builder/Library'
@@ -55,30 +55,77 @@ function imageField(label: string, up: Upload) {
   }
 }
 
-// headings and short texts are typed straight on the canvas (sections only render these as children)
-// (Banner's one-line `text` and button labels too; multi-line `text` is split into paragraphs, so it stays in the panel)
-const INLINE = new Set(['title', 'heading', 'subtitle', 'buttonLabel', 'text:text'])
-const inline = (key: string, type: string) => (type === 'text' || type === 'textarea') && (INLINE.has(key) || INLINE.has(`${key}:${type}`))
+// root brand colours: a picker plus the hex, and "clear" to go back to the palette's colour
+function colorField(label: string) {
+  return {
+    type: 'custom',
+    label,
+    render: ({ value, onChange, readOnly }: { value?: string; onChange: (v: string) => void; readOnly?: boolean }) => (
+      <FieldLabel label={label}>
+        <div className="inline-form puck-color-field">
+          <input type="color" value={/^#[0-9a-f]{6}$/i.test(value ?? '') ? value : '#ffffff'} disabled={readOnly} onChange={(e) => onChange(e.target.value)} />
+          <input value={value ?? ''} readOnly={readOnly} onChange={(e) => onChange(e.target.value.trim())} placeholder={t('From palette')} maxLength={7} />
+          {value ? <button type="button" className="ghost" onClick={() => onChange('')}>{t('Clear')}</button> : null}
+        </div>
+      </FieldLabel>
+    ),
+  }
+}
 
-// nested = fields of a list item: those render through str(), so no inline editing there
-function translateFields(fields: FieldMap, up?: Upload, nested = false): FieldMap {
+// Texts typed straight on the canvas (Shopify / Wix / Framer): sections render these through txt() / paragraphs(),
+// which take Puck's inline-edit element. Links, URLs, dates, icons and menu labels (filtered as strings) stay in the panel.
+const INLINE = new Set(['title', 'heading', 'subtitle', 'buttonLabel', 'text', 'about', 'caption'])
+// the same inside list rows (FAQ questions, quotes, slides, tabs...)
+const INLINE_ROW = new Set(['title', 'text', 'question', 'answer', 'quote', 'name', 'role', 'caption', 'buttonLabel'])
+// row `label` is display text only in Stats `items`; Lookbook `spots` and header `links` use it in logic
+const inline = (key: string, type: string, row: string | false) =>
+  (type === 'text' || type === 'textarea') && (row ? INLINE_ROW.has(key) || (row === 'items' && key === 'label') : INLINE.has(key))
+
+// row = fields of a list item; style = the Style group (no canvas text there)
+function translateFields(fields: FieldMap, up?: Upload, nested: false | 'style' | { row: string } = false): FieldMap {
   return Object.fromEntries(
     Object.entries(fields).map(([key, f]) => [
       key,
-      up && /^(imageUrl|beforeUrl|afterUrl)$/.test(key)
+      up && /^(imageUrl|beforeUrl|afterUrl|ogImage)$/.test(key)
         ? imageField(t(f.label), up)
+        : /^(brandColor|bgColor|textColor)$/.test(key)
+          ? colorField(t(f.label))
         : f.type === 'array'
-          ? { ...f, label: t(f.label), arrayFields: translateFields(f.arrayFields as FieldMap, up, true), getItemSummary: (item: unknown, i?: number) => t(f.getItemSummary?.(item, i) ?? '') }
+          ? { ...f, label: t(f.label), arrayFields: translateFields(f.arrayFields as FieldMap, up, { row: key }), getItemSummary: (item: unknown, i?: number) => t(f.getItemSummary?.(item, i) ?? '') }
           : f.type === 'object'
-            ? { ...f, label: t(f.label), objectFields: translateFields(f.objectFields as FieldMap, up, true) }
+            ? { ...f, label: t(f.label), objectFields: translateFields(f.objectFields as FieldMap, up, 'style') }
           : 'options' in f
             ? { ...f, label: t(f.label), options: f.options.map((o) => ({ ...o, label: t(o.label) })) }
-            : { ...f, label: t(f.label), ...(up && !nested && inline(key, f.type) ? { contentEditable: true } : {}) },
+            : { ...f, label: t(f.label), ...(up && nested !== 'style' && inline(key, f.type, typeof nested === 'object' && nested.row) ? { contentEditable: true } : {}) },
     ]),
   ) as FieldMap
 }
 
 const usePuck = createUsePuck()
+
+// how Google and Facebook will show the page (Shopify / Wix "search engine listing")
+function SeoPreview({ site }: { site: string }) {
+  const data = usePuck((s) => s.appState.data) as unknown as PageData
+  const meta = pageMeta(data, site)
+  const host = location.hostname
+  return (
+    <FieldLabel label={t('Search & share preview')}>
+      <div className="seo-preview">
+        <div className="seo-google">
+          <small>{host}</small>
+          <strong>{meta.title.length > 60 ? meta.title.slice(0, 59) + '…' : meta.title}</strong>
+          <p>{meta.description ? (meta.description.length > 160 ? meta.description.slice(0, 159) + '…' : meta.description) : t('Add an SEO description, or Google picks text from the page.')}</p>
+        </div>
+        <div className="seo-share">
+          {meta.image ? <img src={meta.image} alt="" /> : <div className="seo-noimg">{t('No share image')}</div>}
+          <small>{host.toUpperCase()}</small>
+          <strong>{meta.title}</strong>
+        </div>
+        <small className="muted">{t('Title {n}/60 · description {m}/160', { n: meta.title.length, m: meta.description.length })}</small>
+      </div>
+    </FieldLabel>
+  )
+}
 
 // right panel of a selected product block: the products it shows, each one editable, plus "add"
 function ProductsField({ products, onEdit }: { products: Product[]; onEdit: (target: QuickTarget) => void }) {
@@ -104,7 +151,7 @@ function ProductsField({ products, onEdit }: { products: Product[]; onEdit: (tar
 
 // left "Blocks" list in groups (Elementor-style); app blocks fall into Puck's "Other"
 const CATEGORIES: Record<string, { title: string; components: string[] }> = {
-  basics: { title: 'Basics', components: ['Hero', 'ImageWithText', 'RichText', 'Banner', 'Columns', 'Card', 'Gallery', 'Video', 'Map', 'Synced', 'Spacer'] },
+  basics: { title: 'Basics', components: ['Row', 'Heading', 'Button', 'Image', 'Divider', 'Hero', 'ImageWithText', 'RichText', 'Banner', 'Columns', 'Card', 'Gallery', 'Video', 'Map', 'Synced', 'Spacer'] },
   products: { title: 'Products', components: ['ProductGrid', 'CollectionList', 'Lookbook', 'ProductMain', 'CollectionMain', 'ProductMetafields', 'CollectionMetafields', 'Metaobjects'] },
   interactive: { title: 'Interactive', components: ['Slideshow', 'Tabs', 'FAQ', 'BeforeAfter', 'Stats', 'Countdown', 'Features', 'Testimonials', 'LogoList'] },
   threeD: { title: '3D', components: ['Model3D', 'Spline3D'] },
@@ -125,7 +172,7 @@ function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: strin
       ]),
     ),
     root: {
-      fields: translateFields(pageRoot.fields),
+      fields: { ...translateFields(pageRoot.fields, up), seoPreview: { type: 'custom', label: t('Search & share preview'), render: () => <SeoPreview site={ctx.store?.name ?? ''} /> } },
       defaultProps: pageRoot.defaultProps,
       // preview with the Theme settings accent colour, like the storefront
       render: (props: { children: ReactNode; palette?: string; font?: string; puck?: { renderDropZone?: ComponentType<{ zone: string; disallow?: string[] }> } }) => {
@@ -147,6 +194,11 @@ function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: strin
 export function PageEditorPage({ store, token, notify, param }: PageProps) {
   const base = `/stores/${store.slug}/pages/${param}`
   const [dirty, setDirty] = useState(false)
+  // autosave (Wix / Framer): the draft is saved 2 s after the last edit; publishing stays a separate, explicit step
+  const [savedAt, setSavedAt] = useState<Date | null>(null)
+  const edits = useRef(0) // bumps on every edit, so a save that finishes after newer edits keeps "unsaved"
+  const timer = useRef<number | undefined>(undefined)
+  const latest = useRef<Data | null>(null)
   // bumps when the draft is replaced from outside Puck (load/restore) so Puck remounts with it
   const [rev, setRev] = useState(0)
   // product opened in the quick editor from the canvas
@@ -237,10 +289,53 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
   )
 
   const onPage = (page: PageDetail, message: string) => {
+    window.clearTimeout(timer.current)
+    latest.current = null
     pageQuery.setData(page)
     setDirty(false)
+    setSavedAt(new Date())
     notify(message)
   }
+  const autosave = useMutation<{ data: Data; edit: number }, PageDetail>(
+    ({ data }) => apiRequest(`${base}/draft`, { method: 'PUT', token, body: JSON.stringify({ data }) }),
+    {
+      onSuccess: (page, { edit }) => {
+        pageQuery.setData(page)
+        setSavedAt(new Date())
+        if (edit === edits.current) setDirty(false)
+      },
+      onError: notify,
+    },
+  )
+  const onEdit = (data: Data) => {
+    latest.current = data
+    const edit = ++edits.current
+    setDirty(true)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => void autosave.mutate({ data, edit }).catch(() => undefined), 2000)
+  }
+  // leaving with an edit not yet saved (closing the tab inside the 2 s, or while offline) asks first; Ctrl/Cmd+S saves now
+  useEffect(() => {
+    const leave = (e: BeforeUnloadEvent) => {
+      if (dirty) e.preventDefault()
+    }
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && latest.current) {
+        e.preventDefault()
+        window.clearTimeout(timer.current)
+        void autosave.mutate({ data: latest.current, edit: edits.current }).catch(() => undefined)
+      }
+    }
+    // the canvas is an iframe: typing there sends keys to its own window, so listen there too (re-attached every render)
+    const wins = [window, ...Array.from(document.querySelectorAll('iframe'), (f) => f.contentWindow).filter((w): w is Window => !!w)]
+    window.addEventListener('beforeunload', leave)
+    wins.forEach((w) => w.addEventListener('keydown', key))
+    return () => {
+      window.removeEventListener('beforeunload', leave)
+      wins.forEach((w) => w.removeEventListener('keydown', key))
+    }
+  })
+  useEffect(() => () => window.clearTimeout(timer.current), [])
   const saveMutation = useMutation<Data, PageDetail>(
     (data) => apiRequest(`${base}/draft`, { method: 'PUT', token, body: JSON.stringify({ data }) }),
     { onSuccess: (page) => onPage(page, t('Draft saved')), onError: notify },
@@ -311,7 +406,7 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         plugins={plugins}
         dictionary={puckDictionary}
         height="100%"
-        onChange={() => setDirty(true)}
+        onChange={onEdit}
         overrides={{
           fields: ({ children }) => (
             <>
@@ -347,7 +442,9 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
             <span className={page.publishedVersion ? 'badge success' : 'badge'}>
               {page.publishedVersion ? t('Live v{version}', { version: page.publishedVersion.version }) : t('Not published')}
             </span>
-            {dirty ? <span className="badge">{t('Unsaved changes')}</span> : null}
+            <span className="badge" title={t('Drafts save automatically. Ctrl+S saves now.')}>
+              {autosave.isPending ? t('Saving…') : dirty ? t('Unsaved changes') : savedAt ? t('Saved {time}', { time: savedAt.toLocaleTimeString().slice(0, 5) }) : t('All changes saved')}
+            </span>
             <select
               aria-label={t('Version history')}
               value=""

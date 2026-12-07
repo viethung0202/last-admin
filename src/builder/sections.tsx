@@ -5,7 +5,7 @@
 // render = canvas preview); the storefront renders published JSON with renderPage()
 // and never loads Puck. Page JSON = { root: { props }, content: [{ type, props }] }.
 // Nested blocks: a 'slot' field holds child sections ({ type, props }[]) inside a prop, e.g. Columns.items.
-import { createElement, Fragment, useEffect, useRef, useState } from 'react'
+import { createElement, Fragment, isValidElement, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import './sections.css'
 
@@ -92,17 +92,40 @@ export type PageData = {
 
 // What may go inside a Columns block (no Columns in Columns: one level of nesting is enough).
 // Keep in sync with NESTED_TYPES in backend/src/page/page.service.ts.
-export const NESTED_TYPES = ['Card', 'RichText', 'Banner'] // + app blocks, see appSections
+export const NESTED_TYPES = ['Card', 'RichText', 'Banner', 'Heading', 'Button', 'Image', 'Divider', 'Spacer', 'Video'] // + app blocks, see appSections
+const COLUMN_SLOTS = ['c1', 'c2', 'c3', 'c4']
 
 // Only http(s) images and same-site / http(s) / mailto links ever reach the DOM.
 const safeSrc = (url: unknown) => (typeof url === 'string' && /^https?:\/\//i.test(url) ? url : undefined)
 const safeHref = (url: unknown) =>
   typeof url === 'string' && /^(#\/|\/(?!\/)|https?:\/\/|mailto:)/i.test(url) ? url : undefined
 
+// Cloudinary uploads: modern format (AVIF/WebP), auto quality and a width ladder; other hosts load as they are
+const CLOUDINARY = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(.+)$/
+export const cdn = (url: string, width: number) => url.replace(CLOUDINARY, `$1f_auto,q_auto,c_limit,w_${width}/$2`)
+function Img({ src, alt, sizes = '100vw', eager }: { src?: string; alt: string; sizes?: string; eager?: boolean }) {
+  if (!src) return null
+  const cloud = CLOUDINARY.test(src)
+  return (
+    <img
+      src={cloud ? cdn(src, 1200) : src}
+      srcSet={cloud ? [400, 800, 1200, 1800].map((w) => `${cdn(src, w)} ${w}w`).join(', ') : undefined}
+      sizes={cloud ? sizes : undefined}
+      alt={alt}
+      loading={eager ? undefined : 'lazy'}
+      decoding="async"
+    />
+  )
+}
+const CARD_SIZES = '(max-width: 750px) 50vw, 25vw'
+
 // list props come from JSON that the AI or an old draft wrote: only objects survive, at most `max`
 const items = (value: unknown, max = 24): Array<Record<string, unknown>> =>
   (Array.isArray(value) ? value : []).filter((x) => x && typeof x === 'object').slice(0, max)
 const str = (value: unknown) => (typeof value === 'string' ? value : '')
+// a text prop to display: in the editor Puck hands over its inline-edit element for the text fields typed on the
+// canvas (admin PageEditorPage INLINE), on the storefront it is the string. Use str() where the value is logic or an attribute.
+const txt = (value: unknown): ReactNode => (typeof value === 'string' || isValidElement(value) ? value : '')
 
 // YouTube / Vimeo page URL -> privacy-friendly embed URL; anything else is not embedded
 export function videoEmbed(url: unknown): string | undefined {
@@ -184,7 +207,7 @@ function tiltCards(el: HTMLDivElement | null) {
 
 const opts = (...values: string[]) => values.map((v) => ({ label: v[0].toUpperCase() + v.slice(1), value: v }))
 const paragraphs = (text: unknown) =>
-  String(text ?? '')
+  isValidElement(text) ? <p className="sec-pre">{text}</p> : str(text)
     .split(/\n\s*\n/)
     .filter((p) => p.trim())
     .map((p, i) => <p key={i}>{p}</p>)
@@ -199,10 +222,15 @@ const STYLE_OPTIONS = {
   width: ['auto', 'narrow', 'full'],
   hide: ['none', 'mobile', 'desktop'],
   animation: ['none', 'fade', 'slide-up', 'zoom', 'slide-left', 'slide-right'],
+  // phones only (max-width 750px), on top of the above
+  mobileAlign: ['auto', 'left', 'center', 'right'],
+  mobileSpace: ['auto', 'none', 'small'],
+  mobileText: ['auto', 'smaller', 'larger'],
 } as const
 const STYLE_LABELS: Record<keyof typeof STYLE_OPTIONS, string> = {
   spaceTop: 'Space above', spaceBottom: 'Space below', background: 'Background', align: 'Text alignment',
   width: 'Width', hide: 'Hide on', animation: 'Entrance animation',
+  mobileAlign: 'Phone: text alignment', mobileSpace: 'Phone: space above/below', mobileText: 'Phone: text size',
 }
 export const STYLE_DEFAULTS = Object.fromEntries(Object.entries(STYLE_OPTIONS).map(([k, v]) => [k, v[0]]))
 const STYLE_FIELD = {
@@ -218,7 +246,7 @@ const STYLE_FIELD = {
     imageUrl: { type: 'text', label: 'Background image URL' },
   },
 } satisfies Field
-const STYLE_CLASS: Record<keyof typeof STYLE_OPTIONS, string> = { spaceTop: 'st', spaceBottom: 'sb', background: 'bg', align: 'al', width: 'w', hide: 'hide', animation: 'anim' }
+const STYLE_CLASS: Record<keyof typeof STYLE_OPTIONS, string> = { spaceTop: 'st', spaceBottom: 'sb', background: 'bg', align: 'al', width: 'w', hide: 'hide', animation: 'anim', mobileAlign: 'mal', mobileSpace: 'msp', mobileText: 'mtx' }
 
 // wraps a block in its style classes; nothing changes for a block left on the defaults
 function styled(style: unknown, node: ReactNode): ReactNode {
@@ -231,7 +259,7 @@ function styled(style: unknown, node: ReactNode): ReactNode {
   if (!classes.length) return node
   // React sets the value with style.setProperty, so a URL cannot add other declarations
   return (
-    <div className={`sec-style ${classes.join(' ')}`} style={image ? ({ '--sec-style-image': `url(${JSON.stringify(image)})` } as CSSProperties) : undefined}>
+    <div className={`sec-style ${classes.join(' ')}`} style={image ? ({ '--sec-style-image': `url(${JSON.stringify(cdn(image, 1920))})` } as CSSProperties) : undefined}>
       {node}
     </div>
   )
@@ -244,7 +272,7 @@ const withStyle = (defs: Record<string, SectionDef>): Record<string, SectionDef>
     ]),
   )
 
-function Button({ label, href, light }: { label?: string; href?: unknown; light?: boolean }) {
+function Button({ label, href, light }: { label?: ReactNode; href?: unknown; light?: boolean }) {
   const safe = safeHref(href)
   return label && safe ? (
     <a className={light ? 'sec-btn light' : 'sec-btn'} href={safe}>
@@ -318,7 +346,7 @@ export function entryTitle(type: MetaobjectType | undefined, entryId: unknown) {
 // one custom-data value as text (or an image for IMAGE fields, the entry's title for METAOBJECT references)
 function FieldValue({ field, value, t, metaobjects }: { field: CustomField; value: unknown; t: (text: string) => string; metaobjects?: MetaobjectType[] }) {
   if (field.type === 'METAOBJECT') return <>{entryTitle(metaobjects?.find((m) => m.type === field.refType), value)}</>
-  if (field.type === 'IMAGE') return safeSrc(value) ? <img src={safeSrc(value)} alt={field.name} /> : null
+  if (field.type === 'IMAGE') return safeSrc(value) ? <Img src={safeSrc(value)} alt={field.name} /> : null
   if (field.type === 'BOOLEAN') return <>{t(value ? 'Yes' : 'No')}</>
   if (field.type === 'DATE') return <>{new Date(`${value}T00:00:00`).toLocaleDateString()}</>
   return <>{String(value)}</>
@@ -330,7 +358,7 @@ function SimpleCard({ product, money }: { product: SectionProduct; money: Sectio
   const price = Math.min(...product.variants.map((v) => Number(v.price)))
   return (
     <a className="sec-card" href={`#/products/${product.id}`}>
-      <div className="sec-card-media">{image ? <img src={safeSrc(image.url)} alt={image.alt ?? product.name} /> : null}</div>
+      <div className="sec-card-media">{image ? <Img src={safeSrc(image.url)} alt={image.alt ?? product.name} sizes={CARD_SIZES} /> : null}</div>
       <strong>{product.name}</strong>
       <span>{Number.isFinite(price) ? money(price) : ''}</span>
     </a>
@@ -368,7 +396,7 @@ function Slideshow({ slides, autoplay, height, editor }: { slides: Array<Record<
   )
 }
 
-function Tabs({ tabs }: { tabs: Array<{ title: string; body: ReactNode }> }) {
+function Tabs({ tabs }: { tabs: Array<{ title: ReactNode; body: ReactNode }> }) {
   const [open, setOpen] = useState(0)
   const current = Math.min(open, tabs.length - 1)
   return (
@@ -390,8 +418,8 @@ function Compare({ before, after, beforeLabel, afterLabel, children }: { before?
   const [pos, setPos] = useState(50)
   return (
     <div className="sec-compare" style={{ '--pos': `${pos}%` } as CSSProperties}>
-      {after ? <img src={after} alt={afterLabel} /> : <div className="sec-placeholder" />}
-      <div className="sec-compare-before">{before ? <img src={before} alt={beforeLabel} /> : <div className="sec-placeholder" />}</div>
+      {after ? <Img src={after} alt={afterLabel} /> : <div className="sec-placeholder" />}
+      <div className="sec-compare-before">{before ? <Img src={before} alt={beforeLabel} /> : <div className="sec-placeholder" />}</div>
       {beforeLabel ? <span className="sec-compare-tag before">{beforeLabel}</span> : null}
       {afterLabel ? <span className="sec-compare-tag after">{afterLabel}</span> : null}
       <input type="range" min={0} max={100} value={pos} aria-label={`${beforeLabel} / ${afterLabel}`} onChange={(e) => setPos(Number(e.target.value))} />
@@ -523,7 +551,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         return (
           <section
             className={`sec-hero h-${p.height} a-${p.align}${img ? ' has-image' : ''}${model || scene ? ' has-3d' : ''}`}
-            style={img ? { backgroundImage: `linear-gradient(var(--sec-overlay),var(--sec-overlay)), url("${img}")` } : undefined}
+            style={img ? { backgroundImage: `linear-gradient(var(--sec-overlay),var(--sec-overlay)), url("${cdn(img, 1920)}")` } : undefined}
           >
             {model || scene ? (
               <div className="sec-hero-3d">
@@ -563,7 +591,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       render: (p) => (
         <section className={`sec-iwt img-${p.imagePosition}`}>
           <div className="sec-iwt-media">
-            {safeSrc(p.imageUrl) ? <img src={safeSrc(p.imageUrl)} alt={typeof p.title === 'string' ? p.title : ''} /> : null}
+            {safeSrc(p.imageUrl) ? <Img src={safeSrc(p.imageUrl)} alt={typeof p.title === 'string' ? p.title : ''} /> : null}
             {imageTool(p.id)}
           </div>
           <div className="sec-iwt-text">
@@ -634,7 +662,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
               const image = ctx.products.find((x) => x.images[0] && x.collections.some((y) => y.collection.id === c.id))?.images[0]
               return (
                 <a className="sec-card" key={c.id} href={`#/collections/${c.slug}`}>
-                  <div className="sec-card-media">{image ? <img src={safeSrc(image.url)} alt="" /> : <span>{c.name}</span>}</div>
+                  <div className="sec-card-media">{image ? <Img src={safeSrc(image.url)} alt="" sizes={CARD_SIZES} /> : <span>{c.name}</span>}</div>
                   <strong>{c.name} →</strong>
                 </a>
               )
@@ -665,11 +693,13 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       fields: {
         heading: { type: 'text', label: 'Heading' },
         columns: { type: 'radio', label: 'Columns', options: [2, 3, 4].map((n) => ({ label: String(n), value: n })) },
+        mobileColumns: { type: 'radio', label: 'Phone: columns', options: [1, 2].map((n) => ({ label: String(n), value: n })) },
         items: { type: 'slot', label: 'Blocks', allow: [...NESTED_TYPES, ...Object.keys(apps)] },
       },
       defaultProps: {
         heading: 'Why shop with us',
         columns: 3,
+        mobileColumns: 1,
         items: [
           { type: 'Card', props: { title: 'Free shipping', text: 'On every order over 500.000₫.' } },
           { type: 'Card', props: { title: 'Easy returns', text: 'Change your mind within 7 days.' } },
@@ -681,7 +711,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         return (
           <section className="sec-block sec-cols">
             {p.heading ? <h2>{p.heading}</h2> : null}
-            <Items className={`sec-cols-grid cols-${p.columns}`} />
+            <Items className={`sec-cols-grid cols-${p.columns}${p.mobileColumns === 2 ? ' m-2' : ''}`} />
           </section>
         )
       },
@@ -699,13 +729,122 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       defaultProps: { imageUrl: '', title: 'Card heading', text: 'A short line about this.', buttonLabel: '', buttonLink: '' },
       render: (p) => (
         <div className="sec-card-block">
-          {safeSrc(p.imageUrl) ? <img src={safeSrc(p.imageUrl)} alt={typeof p.title === 'string' ? p.title : ''} /> : null}
+          {safeSrc(p.imageUrl) ? <Img src={safeSrc(p.imageUrl)} alt={typeof p.title === 'string' ? p.title : ''} /> : null}
           {imageTool(p.id)}
           {p.title ? <h3>{p.title}</h3> : null}
           {paragraphs(p.text)}
           <Button label={p.buttonLabel} href={p.buttonLink} />
         </div>
       ),
+    },
+
+    // Basic elements (Elementor / Webflow): one thing each, alone on the page or stacked in a Row's columns
+    Heading: {
+      label: 'Heading',
+      fields: {
+        text: { type: 'text', label: 'Text' },
+        size: { type: 'radio', label: 'Size', options: opts('large', 'medium', 'small') },
+        align: { type: 'radio', label: 'Align', options: opts('left', 'center', 'right') },
+      },
+      defaultProps: { text: 'Your heading', size: 'large', align: 'left' },
+      render: (p) => {
+        const Tag = p.size === 'small' ? 'h4' : p.size === 'medium' ? 'h3' : 'h2'
+        return <Tag className={`sec-el sec-heading s-${p.size} a-${p.align}`}>{txt(p.text)}</Tag>
+      },
+    },
+
+    Button: {
+      label: 'Button',
+      fields: {
+        buttonLabel: { type: 'text', label: 'Label' },
+        buttonLink: { type: 'text', label: 'Link (#/collections/all)' },
+        variant: { type: 'radio', label: 'Look', options: opts('solid', 'outline') },
+        align: { type: 'radio', label: 'Align', options: opts('left', 'center', 'right') },
+      },
+      defaultProps: { buttonLabel: 'Shop now', buttonLink: '#/collections/all', variant: 'solid', align: 'left' },
+      render: (p) => {
+        const href = safeHref(p.buttonLink)
+        return (
+          <div className={`sec-el a-${p.align}`}>
+            {href ? <a className={`sec-btn${p.variant === 'outline' ? ' outline' : ''}`} href={href}>{txt(p.buttonLabel)}</a> : null}
+          </div>
+        )
+      },
+    },
+
+    Image: {
+      label: 'Image',
+      fields: {
+        imageUrl: { type: 'text', label: 'Image URL' },
+        alt: { type: 'text', label: 'Alt text (what the image shows)' },
+        caption: { type: 'text', label: 'Caption (optional)' },
+        link: { type: 'text', label: 'Link (optional)' },
+        ratio: { type: 'select', label: 'Shape', options: [{ label: 'Original', value: 'auto' }, { label: 'Square', value: 'square' }, { label: 'Landscape 4:3', value: 'landscape' }, { label: 'Wide 16:9', value: 'wide' }, { label: 'Portrait 3:4', value: 'portrait' }] },
+        width: { type: 'radio', label: 'Width', options: opts('full', 'medium', 'small') },
+      },
+      defaultProps: { imageUrl: '', alt: '', caption: '', link: '', ratio: 'auto', width: 'full' },
+      render: (p) => {
+        const src = safeSrc(p.imageUrl)
+        const img = src ? <Img src={src} alt={str(p.alt)} /> : <div className="sec-placeholder" />
+        const href = safeHref(p.link)
+        return (
+          <figure className={`sec-el sec-image r-${p.ratio} w-${p.width}`}>
+            {imageTool(p.id)}
+            {href ? <a href={href}>{img}</a> : img}
+            {txt(p.caption) ? <figcaption className="sec-muted">{txt(p.caption)}</figcaption> : null}
+          </figure>
+        )
+      },
+    },
+
+    Divider: {
+      label: 'Divider',
+      fields: {
+        look: { type: 'radio', label: 'Line', options: opts('solid', 'dashed', 'dotted') },
+        width: { type: 'radio', label: 'Width', options: opts('full', 'short') },
+      },
+      defaultProps: { look: 'solid', width: 'full' },
+      render: (p) => <hr className={`sec-el sec-divider l-${p.look} w-${p.width}`} />,
+    },
+
+    // Row of 1-4 columns, each its own stack of blocks (Elementor container / Webflow grid)
+    Row: {
+      label: 'Columns layout',
+      fields: {
+        columns: { type: 'radio', label: 'Columns', options: [1, 2, 3, 4].map((n) => ({ label: String(n), value: n })) },
+        ratio: { type: 'select', label: 'Column widths', options: [{ label: 'Equal', value: 'equal' }, { label: 'First column wide (2/3)', value: 'wide-first' }, { label: 'Last column wide (2/3)', value: 'wide-last' }] },
+        valign: { type: 'radio', label: 'Vertical align', options: opts('top', 'center', 'bottom') },
+        mobileColumns: { type: 'radio', label: 'Phone: columns', options: [1, 2].map((n) => ({ label: String(n), value: n })) },
+        mobileOrder: { type: 'radio', label: 'Phone: order', options: [{ label: 'Normal', value: 'normal' }, { label: 'Last column first', value: 'reverse' }] },
+        ...Object.fromEntries(COLUMN_SLOTS.map((key, i) => [key, { type: 'slot', label: `Column ${i + 1}`, allow: [...NESTED_TYPES, ...Object.keys(apps)] }])),
+      },
+      defaultProps: {
+        columns: 2,
+        ratio: 'equal',
+        valign: 'center',
+        mobileColumns: 1,
+        mobileOrder: 'normal',
+        c1: [
+          { type: 'Heading', props: { text: 'Made by hand, in small batches', size: 'large', align: 'left' } },
+          { type: 'RichText', props: { heading: '', text: 'Tell your story here: who you are, what you make and why it is worth it.', align: 'left' } },
+          { type: 'Button', props: { buttonLabel: 'Shop now', buttonLink: '#/collections/all', variant: 'solid', align: 'left' } },
+        ],
+        c2: [{ type: 'Image', props: { imageUrl: '', alt: '', caption: '', link: '', ratio: 'landscape', width: 'full' } }],
+        c3: [],
+        c4: [],
+      },
+      render: (p) => {
+        const n = Math.min(4, Math.max(1, Number(p.columns) || 2))
+        const widths = Array.from({ length: n }, (_, i) => ((p.ratio === 'wide-first' && i === 0) || (p.ratio === 'wide-last' && i === n - 1) ? 2 : 1))
+        return (
+          <section className={`sec-row v-${p.valign} m-${p.mobileColumns === 2 ? 2 : 1}${p.mobileOrder === 'reverse' ? ' m-reverse' : ''}`} style={{ '--sec-cols': widths.map((w) => `minmax(0, ${w}fr)`).join(' ') } as CSSProperties}>
+            {COLUMN_SLOTS.slice(0, n).map((key) => {
+              const Col = p[key]
+              return Col ? <Col key={key} className="sec-col" /> : null
+            })}
+          </section>
+        )
+      },
     },
 
     FAQ: {
@@ -732,7 +871,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
           {p.title ? <h2>{p.title}</h2> : null}
           {items(p.items).map((item, i) => (
             <details key={i} open={i === 0}>
-              <summary>{str(item.question)}</summary>
+              <summary>{txt(item.question)}</summary>
               {paragraphs(item.answer)}
             </details>
           ))}
@@ -768,10 +907,10 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
           <div className={`sec-grid cols-${p.columns}`}>
             {items(p.items, 12).map((item, i) => (
               <figure key={i} className="sec-quote">
-                <blockquote>{str(item.quote)}</blockquote>
+                <blockquote>{txt(item.quote)}</blockquote>
                 <figcaption>
-                  <strong>{str(item.name)}</strong>
-                  {str(item.role) ? <span> · {str(item.role)}</span> : null}
+                  <strong>{txt(item.name)}</strong>
+                  {txt(item.role) ? <span> · {txt(item.role)}</span> : null}
                 </figcaption>
               </figure>
             ))}
@@ -805,9 +944,9 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
                 const src = safeSrc(item.imageUrl) ?? safeSrc(photos[i]?.url)
                 return (
                   <figure key={i} className="sec-gallery-item">
-                    {src ? <img src={src} alt={str(item.caption)} loading="lazy" /> : <div className="sec-placeholder" />}
+                    {src ? <Img src={src} alt={str(item.caption)} /> : <div className="sec-placeholder" />}
                     {imageTool(p.id, 'imageUrl', { key: 'images', index: i })}
-                    {str(item.caption) ? <figcaption>{str(item.caption)}</figcaption> : null}
+                    {txt(item.caption) ? <figcaption>{txt(item.caption)}</figcaption> : null}
                   </figure>
                 )
               })}
@@ -837,7 +976,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
             ) : (
               hint('Paste a YouTube or Vimeo link.')
             )}
-            {str(p.caption) ? <p className="sec-muted">{str(p.caption)}</p> : null}
+            {txt(p.caption) ? <p className="sec-muted">{txt(p.caption)}</p> : null}
           </section>
         )
       },
@@ -925,7 +1064,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
           {p.title ? <h2>{p.title}</h2> : null}
           <div className="sec-logos">
             {items(p.items).map((item, i) => {
-              const logo = safeSrc(item.imageUrl) ? <img src={safeSrc(item.imageUrl)} alt={str(item.name)} loading="lazy" /> : <span>{str(item.name)}</span>
+              const logo = safeSrc(item.imageUrl) ? <Img src={safeSrc(item.imageUrl)} alt={str(item.name)} /> : <span>{txt(item.name)}</span>
               const href = safeHref(item.link)
               return (
                 <div key={i} className="sec-logo">
@@ -986,7 +1125,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
               {modelSrc(product.modelUrl) ? (
                 <ModelViewer src={modelSrc(product.modelUrl)!} alt={product.name} interactive={!ctx.editor} />
               ) : image ? (
-                <img src={safeSrc(image.url)} alt={image.alt ?? product.name} />
+                <Img src={safeSrc(image.url)} alt={image.alt ?? product.name} sizes="(max-width: 750px) 100vw, 50vw" eager />
               ) : null}
             </div>
             <div className="sec-iwt-text">
@@ -1099,12 +1238,12 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
           return {
             node: (
               <>
-                {src ? <img src={src} alt="" loading={i ? 'lazy' : undefined} /> : null}
+                {src ? <Img src={src} alt="" eager={!i} /> : null}
                 {imageTool(p.id, 'imageUrl', { key: 'slides', index: i })}
                 <div className="sec-slide-text">
-                  {str(s.title) ? <h2>{str(s.title)}</h2> : null}
+                  {txt(s.title) ? <h2>{txt(s.title)}</h2> : null}
                   {paragraphs(s.text)}
-                  <Button label={str(s.buttonLabel)} href={s.buttonLink} light />
+                  <Button label={txt(s.buttonLabel)} href={s.buttonLink} light />
                 </div>
               </>
             ),
@@ -1137,7 +1276,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       render: (p) => (
         <section className="sec-block">
           {p.title ? <h2>{p.title}</h2> : null}
-          <Tabs tabs={items(p.items, 8).map((it) => ({ title: str(it.title), body: paragraphs(it.text) }))} />
+          <Tabs tabs={items(p.items, 8).map((it) => ({ title: txt(it.title), body: paragraphs(it.text) }))} />
         </section>
       ),
     },
@@ -1167,7 +1306,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
           <section className="sec-block">
             {p.title ? <h2>{p.title}</h2> : null}
             <div className="sec-look">
-              {src ? <img src={src} alt={str(p.title)} /> : <div className="sec-placeholder" />}
+              {src ? <Img src={src} alt={str(p.title)} /> : <div className="sec-placeholder" />}
               {imageTool(p.id)}
               {items(p.spots, 12).map((s, i) => {
                 // a spot with no product picked shows the shop's products in turn, so a new block is already shoppable
@@ -1240,7 +1379,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
                   <CountUp value={Math.max(0, Math.round(Number(it.value) || 0))} />
                   {str(it.suffix)}
                 </strong>
-                <span>{str(it.label)}</span>
+                <span>{txt(it.label)}</span>
               </div>
             ))}
           </div>
@@ -1277,7 +1416,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
             {items(p.items, 12).map((it, i) => (
               <div key={i}>
                 {str(it.icon) ? <span className="sec-feature-icon" aria-hidden>{str(it.icon).slice(0, 4)}</span> : null}
-                <h3>{str(it.title)}</h3>
+                <h3>{txt(it.title)}</h3>
                 {paragraphs(it.text)}
               </div>
             ))}
@@ -1345,7 +1484,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         return (
           <header className={`sec-site-header l-${p.layout === 'center' ? 'center' : 'left'}${p.sticky === 'on' ? ' sticky' : ''}`}>
             <a className="sec-site-logo" href="#/">
-              {logo ? <img src={logo} alt={ctx.store?.name ?? ''} /> : (ctx.store?.name ?? ctx.shop)}
+              {logo ? <Img src={logo} alt={ctx.store?.name ?? ''} sizes="200px" eager /> : (ctx.store?.name ?? ctx.shop)}
             </a>
             <nav>
               {links.map((l, i) => (
@@ -1384,8 +1523,8 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         tiktok: '',
       },
       render: (p) => {
-        const columns = items(p.columns, 6).map((c) => ({
-          title: str(c.title),
+        const columns = items(p.columns, 6).map((c): { title: ReactNode; links: Array<{ label: string; href?: string }> } => ({
+          title: txt(c.title),
           links: str(c.links)
             .split('\n')
             .map((line) => line.split('|').map((x) => x.trim()))
@@ -1485,21 +1624,79 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
 // The AI service picks them from the brief (ai/service/backends.py page_style); keep the names in sync.
 export const PALETTES = ['default', 'floral', 'warm', 'luxury', 'cool', 'youthful', 'bold']
 export const FONTS = ['sans', 'serif', 'display']
+// Brand overrides on top of the palette (Webflow/Framer style variables): any colour, a Google font pair,
+// corner radius and button shape. Empty = keep the palette's own. Only hex colours and listed fonts reach the CSS.
+export const GOOGLE_FONTS = ['Be Vietnam Pro', 'Inter', 'Roboto', 'Montserrat', 'Nunito', 'Quicksand', 'Lexend', 'Oswald', 'Playfair Display', 'Lora', 'Merriweather', 'Noto Serif', 'Dancing Script']
+const RADII: Record<string, string> = { none: '0px', small: '6px', medium: '12px', large: '24px' }
+const BUTTON_SHAPES: Record<string, string> = { square: '0px', rounded: '8px', pill: '999px' }
+const hex = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined)
+const isLight = (c: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
+  return 0.299 * r + 0.587 * g + 0.114 * b > 160
+}
+const fontStack = (name: unknown, fallback: string) => (GOOGLE_FONTS.includes(name as string) ? `'${name}', ${fallback}` : undefined)
+type Look = { brandColor?: unknown; bgColor?: unknown; textColor?: unknown; headingFont?: unknown; bodyFont?: unknown; radius?: unknown; buttonShape?: unknown }
+
+export function lookStyle(p: Look): CSSProperties | undefined {
+  const v: Record<string, string> = {}
+  const brand = hex(p.brandColor), bg = hex(p.bgColor), text = hex(p.textColor)
+  if (brand) Object.assign(v, { '--sec-btn': brand, '--sec-accent': brand, '--sec-btn-text': isLight(brand) ? '#121212' : '#fff', '--sec-accent-text': isLight(brand) ? '#121212' : '#fff' })
+  if (bg) Object.assign(v, { '--sec-bg': bg, '--sec-surface': `color-mix(in srgb, ${text ?? (isLight(bg) ? '#000' : '#fff')} 7%, ${bg})` })
+  if (text) Object.assign(v, { '--sec-text': text, '--sec-muted': `color-mix(in srgb, ${text} 65%, ${bg ?? 'transparent'})` })
+  const heading = fontStack(p.headingFont, 'serif, system-ui'), body = fontStack(p.bodyFont, 'system-ui, sans-serif')
+  if (body) v['--sec-body-font'] = body // headings follow it unless they have their own (or the palette's serif)
+  if (heading) v['--sec-heading-font'] = heading
+  if (RADII[p.radius as string]) v['--sec-radius'] = RADII[p.radius as string]
+  if (BUTTON_SHAPES[p.buttonShape as string]) v['--sec-btn-radius'] = BUTTON_SHAPES[p.buttonShape as string]
+  return Object.keys(v).length ? (v as CSSProperties) : undefined
+}
+
+// <link> to Google Fonts for the chosen families (Vietnamese subset)
+function FontLinks({ fonts }: { fonts: unknown[] }) {
+  const names = [...new Set(fonts.filter((f): f is string => GOOGLE_FONTS.includes(f as string)))]
+  if (!names.length) return null
+  const href = `https://fonts.googleapis.com/css2?${names.map((n) => `family=${n.replace(/ /g, '+')}:wght@400;500;600;700`).join('&')}&subset=vietnamese&display=swap`
+  return <link rel="stylesheet" href={href} /> // in place, not hoisted: the editor canvas is an iframe with its own <head>
+}
+
+const colorOpt = (label: string) => ({ type: 'text', label }) satisfies Field // the editor swaps in a colour picker
+const choice = (label: string, values: string[]) => ({ type: 'select', label, options: [{ label: 'From palette', value: '' }, ...values.map((v) => ({ label: v, value: v }))] }) satisfies Field
+
 export const pageRoot = {
   fields: {
     palette: { type: 'select', label: 'Color palette', options: opts(...PALETTES) },
     font: { type: 'radio', label: 'Font', options: opts(...FONTS) },
+    brandColor: colorOpt('Brand color (buttons, accents)'),
+    bgColor: colorOpt('Background color'),
+    textColor: colorOpt('Text color'),
+    headingFont: choice('Heading font', GOOGLE_FONTS),
+    bodyFont: choice('Body font', GOOGLE_FONTS),
+    radius: { type: 'select', label: 'Corners', options: [{ label: 'From palette', value: '' }, ...opts('none', 'small', 'medium', 'large')] },
+    buttonShape: { type: 'radio', label: 'Button shape', options: [{ label: 'From palette', value: '' }, ...opts('square', 'rounded', 'pill')] },
     effects: { type: 'radio', label: '3D effects', options: [{ label: 'Off', value: 'off' }, { label: 'On', value: 'on' }] },
+    // search / share preview; the storefront writes them into <title> and <meta> (pageMeta)
+    seoTitle: { type: 'text', label: 'SEO title (Google, about 60 characters)' },
+    seoDescription: { type: 'textarea', label: 'SEO description (about 160 characters)' },
+    ogImage: { type: 'text', label: 'Share image URL (Facebook, Zalo)' },
   } satisfies Record<string, Field>,
-  defaultProps: { palette: 'default', font: 'sans', effects: 'off' },
-  render: ({ children, palette, font, effects }: { children?: ReactNode; palette?: unknown; font?: unknown; effects?: unknown }) =>
-    effects === 'on' ? (
-      <div className={`sec-page fx-3d ${lookClass(palette, font)}`} ref={tiltCards}>
-        {children}
-      </div>
-    ) : (
-      <div className={`sec-page ${lookClass(palette, font)}`}>{children}</div>
-    ),
+  defaultProps: { palette: 'default', font: 'sans', brandColor: '', bgColor: '', textColor: '', headingFont: '', bodyFont: '', radius: '', buttonShape: '', effects: 'off', seoTitle: '', seoDescription: '', ogImage: '' },
+  render: ({ children, palette, font, effects, ...look }: Look & { children?: ReactNode; palette?: unknown; font?: unknown; effects?: unknown }) => (
+    <div className={`sec-page${effects === 'on' ? ' fx-3d' : ''} ${lookClass(palette, font)}`} style={lookStyle(look)} ref={effects === 'on' ? tiltCards : undefined}>
+      <FontLinks fonts={[look.headingFont, look.bodyFont]} />
+      {children}
+    </div>
+  ),
+}
+
+// <title> / description / Open Graph values of a page: its SEO fields, else the page title and the first hero
+export function pageMeta(data: PageData | undefined, fallbackTitle: string) {
+  const root = data?.root?.props ?? {}
+  const hero = data?.content?.find((s) => s.type === 'Hero')?.props ?? {}
+  return {
+    title: str(root.seoTitle).trim() || fallbackTitle,
+    description: (str(root.seoDescription).trim() || str(hero.subtitle)).slice(0, 300),
+    image: safeSrc(root.ogImage) ?? safeSrc(hero.imageUrl) ?? '',
+  }
 }
 
 // only known names reach the class list; anything else falls back to the default look.
