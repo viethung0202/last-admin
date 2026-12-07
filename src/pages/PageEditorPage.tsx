@@ -6,7 +6,7 @@ import { blocksPlugin, createUsePuck, FieldLabel, outlinePlugin, Puck } from '@p
 import { LayoutGrid, LayoutTemplate, ListTree, Sparkles } from 'lucide-react'
 import type { Config, Data } from '@puckeditor/core'
 import '@puckeditor/core/puck.css'
-import { apiRequest, useMutation, useQuery } from '../lib/api'
+import { API_URL, apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate, formatMoney, storefrontUrl } from '../lib/format'
 import type { Collection, PageDetail, PageProps, PageSummary, Product, TemplateDetail } from '../lib/types'
 import type { InstalledApp } from '../builder/sections'
@@ -107,7 +107,30 @@ function translateFields(fields: FieldMap, up?: Upload, nested: false | 'style' 
 const usePuck = createUsePuck()
 
 // how Google and Facebook will show the page (Shopify / Wix "search engine listing")
-function SeoPreview({ site }: { site: string }) {
+// link to paste on Facebook / Zalo: the backend share page carries the preview tags, then opens the store page
+// (a storefront link has none: those crawlers don't run JavaScript). Not for header/footer/templates.
+function ShareLink({ shop, page }: { shop: string; page: string }) {
+  const url = `${API_URL}/stores/${shop}/site/${encodeURIComponent(page)}/share`
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="share-link">
+      <small>{t('Share link for Facebook, Zalo')}</small>
+      <div>
+        <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label={t('Share link for Facebook, Zalo')} />
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => navigator.clipboard.writeText(url).then(() => setCopied(true), () => undefined)}
+        >
+          {copied ? t('Copied') : t('Copy')}
+        </button>
+      </div>
+      <small className="muted">{t('Shows the published version. Re-publish, then use the Facebook Sharing Debugger to refresh an old preview.')}</small>
+    </div>
+  )
+}
+
+function SeoPreview({ site, shop, page }: { site: string; shop?: string; page?: string }) {
   const data = usePuck((s) => s.appState.data) as unknown as PageData
   const meta = pageMeta(data, site)
   const host = location.hostname
@@ -125,6 +148,7 @@ function SeoPreview({ site }: { site: string }) {
           <strong>{meta.title}</strong>
         </div>
         <small className="muted">{t('Title {n}/60 · description {m}/160', { n: meta.title.length, m: meta.description.length })}</small>
+        {shop && page ? <ShareLink shop={shop} page={page} /> : null}
       </div>
     </FieldLabel>
   )
@@ -164,7 +188,7 @@ const CATEGORIES: Record<string, { title: string; components: string[] }> = {
   layout: { title: 'Header & footer', components: ['SiteHeader', 'SiteFooter'] },
 }
 
-function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: string, up?: Upload, extra: Record<string, FieldMap> = {}): Config {
+function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: string, up?: Upload, extra: Record<string, FieldMap> = {}, page?: string): Config {
   const vars = accentVars(accent)
   const sections = createSections(ctx)
   return {
@@ -178,7 +202,7 @@ function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: strin
       ]),
     ),
     root: {
-      fields: { ...translateFields(pageRoot.fields, up), seoPreview: { type: 'custom', label: t('Search & share preview'), render: () => <SeoPreview site={ctx.store?.name ?? ''} /> } },
+      fields: { ...translateFields(pageRoot.fields, up), seoPreview: { type: 'custom', label: t('Search & share preview'), render: () => <SeoPreview site={ctx.store?.name ?? ''} shop={ctx.shop} page={page} /> } },
       defaultProps: pageRoot.defaultProps,
       // preview with the Theme settings accent colour, like the storefront
       render: (props: { children: ReactNode; palette?: string; font?: string; puck?: { renderDropZone?: ComponentType<{ zone: string; disallow?: string[] }> } }) => {
@@ -275,7 +299,7 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         ProductGrid: {
           products: { type: 'custom', label: t('Products'), render: () => <ProductsField products={productsQuery.data} onEdit={setQuick} /> },
         } as unknown as FieldMap,
-      })
+      }, slug && !Object.values({ ...LAYOUT_SLUGS, ...TEMPLATE_SLUGS }).includes(slug as never) ? slug : undefined)
     },
     // notify is left out on purpose: a new function each render would remount Puck's config
     [slug, productsQuery.data, collectionsQuery.data, appsQuery.data, metafieldsQuery.data, collectionFieldsQuery.data, metaobjectsQuery.data, savedQuery.data, store.currency, store.slug, store.name, store.theme?.logoUrl, store.theme?.accent, token],
