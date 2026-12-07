@@ -95,5 +95,8 @@ export const products: Record<string, string> = {
   Variants: 'Biến thể',
   'Variant SKU': 'SKU biến thể',
   Vendor: 'Nhà cung cấp',
+  'No products yet.': 'Chưa có sản phẩm.',
+  '{count} selected': 'Đã chọn {count}',
+  '{name}: {count} products': '{name}: {count} sản phẩm',
   'Weight (g)': 'Khối lượng (g)',
 }

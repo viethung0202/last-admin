@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { t } from '../lib/i18n'
-import type { Collection, MetafieldDefinition, MetafieldValues, PageProps } from '../lib/types'
+import type { Collection, MetafieldDefinition, MetafieldValues, PageProps, Product } from '../lib/types'
 import { CustomFieldInput } from '../components/CustomFieldInput'
 
 export function CollectionsPage({ store, token, notify }: PageProps) {
@@ -10,6 +10,8 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
   // collection metafields (Settings → Custom data → Collections) being edited
   const [fields, setFields] = useState<{ id: string; values: MetafieldValues } | null>(null)
+  // products of one collection being picked: ticked ids + the search box
+  const [picking, setPicking] = useState<{ id: string; ids: string[]; q: string } | null>(null)
   const base = `/stores/${store.slug}/collections`
 
   const collectionsQuery = useQuery<Collection[]>(
@@ -58,6 +60,20 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
     },
   )
 
+  const productsQuery = useQuery<Product[]>(['products', store.slug], () => apiRequest(`/stores/${store.slug}/products`, { token }), { initialData: [] })
+  const productsMutation = useMutation<{ id: string; ids: string[] }, Collection>(
+    ({ id, ids }) => apiRequest(`${base}/${id}`, { method: 'PATCH', token, body: JSON.stringify({ productIds: ids }) }),
+    {
+      onSuccess: async (collection) => {
+        notify(t('{name}: {count} products', { name: collection.name, count: collection._count?.products ?? 0 }))
+        setPicking(null)
+        await Promise.all([collectionsQuery.refetch(), productsQuery.refetch()])
+      },
+      onError: notify,
+    },
+  )
+  const inCollection = (id: string) => productsQuery.data.filter((p) => p.collections.some((c) => c.collection.id === id)).map((p) => p.id)
+
   const deleteMutation = useMutation<string, { deleted: boolean }>(
     (id) => apiRequest(`${base}/${id}`, { method: 'DELETE', token }),
     {
@@ -90,7 +106,7 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
       </form>
       <div className="table">
         {collectionsQuery.data.map((collection) => (
-          <article className="product-row" key={collection.id}>
+          <article className="product-row collection-row" key={collection.id}>
             <div>
               {editing?.id === collection.id ? (
                 <input
@@ -125,6 +141,13 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
                   >
                     {t('Rename')}
                   </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setPicking(picking?.id === collection.id ? null : { id: collection.id, ids: inCollection(collection.id), q: '' })}
+                  >
+                    {t('Products')}
+                  </button>
                   {defsQuery.data.length > 0 ? (
                     <button type="button" className="secondary" onClick={() => setFields(fields?.id === collection.id ? null : { id: collection.id, values: collection.metafields ?? {} })}>
                       {t('Fields')}
@@ -144,6 +167,43 @@ export function CollectionsPage({ store, token, notify }: PageProps) {
                 </>
               )}
             </div>
+            {picking?.id === collection.id ? (
+              <form
+                className="collection-products"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  productsMutation.mutate(picking).catch(() => undefined)
+                }}
+              >
+                <input type="search" value={picking.q} onChange={(e) => setPicking({ ...picking, q: e.target.value })} placeholder={t('Search products')} aria-label={t('Search products')} />
+                <div className="pick-list">
+                  {productsQuery.data
+                    .filter((p) => p.name.toLowerCase().includes(picking.q.trim().toLowerCase()))
+                    .map((p) => (
+                      <label key={p.id}>
+                        <input
+                          type="checkbox"
+                          checked={picking.ids.includes(p.id)}
+                          onChange={(e) => setPicking({ ...picking, ids: e.target.checked ? [...picking.ids, p.id] : picking.ids.filter((x) => x !== p.id) })}
+                        />
+                        {p.images[0] ? <img src={p.images[0].url} alt="" /> : <span className="pick-thumb" />}
+                        <span>{p.name}</span>
+                        {p.status === 'DRAFT' ? <small>{t('Draft')}</small> : null}
+                      </label>
+                    ))}
+                  {productsQuery.data.length === 0 ? <div className="empty">{t('No products yet.')}</div> : null}
+                </div>
+                <div className="row-actions">
+                  <span>{t('{count} selected', { count: picking.ids.length })}</span>
+                  <button type="button" className="secondary" onClick={() => setPicking(null)}>
+                    {t('Cancel')}
+                  </button>
+                  <button type="submit" disabled={productsMutation.isPending}>
+                    {t('Save')}
+                  </button>
+                </div>
+              </form>
+            ) : null}
             {fields?.id === collection.id ? (
               <form
                 className="form-grid collection-fields"

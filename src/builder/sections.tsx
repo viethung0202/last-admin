@@ -632,6 +632,8 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       render: (p) => {
         const list = ctx.products
           .filter((x) => p.collection === 'all' || x.collections.some((c) => c.collection.slug === p.collection))
+          // product template: "you may also like" should not list the product being viewed
+          .filter((x) => x.id !== ctx.current?.product?.id)
           .slice(0, Math.max(1, Math.min(24, Number(p.limit) || 8)))
         return (
           <section className="sec-block">
