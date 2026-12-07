@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { createUsePuck } from '@puckeditor/core'
 import type { ComponentData } from '@puckeditor/core'
-import { runAiJob } from '../lib/ai'
+import { copyFields, rewriteFields, runAiJob } from '../lib/ai'
+import type { RewriteAction } from '../lib/ai'
 import { t } from '../lib/i18n'
 
 const usePuck = createUsePuck()
 const ROOT_ZONE = 'root:default-zone'
+// one-click rewrites of the selected block's own texts (any block type)
+const QUICK: Array<[RewriteAction, string]> = [['shorter', 'Shorter'], ['formal', 'More formal'], ['warm', 'Friendlier'], ['english', 'To English']]
 type Props = Record<string, unknown>
 
 // Section-level AI: a job with `section` (POST /ai/pages) makes the AI service write just that one section
@@ -50,10 +53,45 @@ export function AiSectionPanel({ slug, token, notify }: { slug: string; token: s
   const [brief, setBrief] = useState('')
   const [newType, setNewType] = useState('Hero')
   const [busy, setBusy] = useState(false)
+  const config = usePuck((s) => s.config)
 
   const type = selected ? selected.type : newType
+  const fields = selected ? copyFields(selected.props, config.components[type]?.fields as Record<string, { type?: string }> | undefined) : {}
+
+  async function quick(action: RewriteAction) {
+    if (!selected || !selector) return
+    const old = selected
+    setBusy(true)
+    try {
+      const next = await rewriteFields(slug, token, action, fields)
+      if (!Object.keys(next).length) throw new Error(t('The AI service sent no text'))
+      dispatch({ type: 'replace', destinationIndex: selector.index, destinationZone: selector.zone ?? ROOT_ZONE, data: { type, props: { ...old.props, ...next, id: old.props.id } } as ComponentData })
+      notify(t('Section rewritten. Undo with Ctrl+Z if you prefer the old one.'))
+    } catch (e) {
+      notify(e instanceof Error ? e.message : t('AI generation failed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const chips = Object.keys(fields).length ? (
+    <div className="ai-chips">
+      {QUICK.map(([action, label]) => (
+        <button key={action} type="button" className="ai-chip" disabled={busy} onClick={() => void quick(action)}>
+          {t(label)}
+        </button>
+      ))}
+    </div>
+  ) : null
+
   if (selected && !KINDS[type]) {
-    return <div className="ai-section muted">{t('AI can rewrite these sections: {list}.', { list: Object.values(KINDS).map((k) => t(k.label)).join(', ') })}</div>
+    return chips ? (
+      <div className="ai-section">
+        <strong>{t('Quick edit with AI')}</strong>
+        {chips}
+        {busy ? <span className="muted">{t('Writing…')}</span> : null}
+      </div>
+    ) : null
   }
 
   async function run() {
@@ -83,6 +121,7 @@ export function AiSectionPanel({ slug, token, notify }: { slug: string; token: s
   return (
     <div className="ai-section">
       <strong>{selected ? t('Rewrite with AI') : t('Create a section with AI')}</strong>
+      {chips}
       {selected ? null : (
         <select value={newType} onChange={(e) => setNewType(e.target.value)} aria-label={t('Section type')}>
           {Object.entries(KINDS).filter(([k]) => k !== 'Card').map(([k, kind]) => (

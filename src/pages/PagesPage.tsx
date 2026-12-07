@@ -4,6 +4,7 @@ import { formatDate } from '../lib/format'
 import type { AiJob, PageDetail, PageProps, PageSummary, TemplateSummary } from '../lib/types'
 import { LAYOUT_SLUGS, starterHome, starterLayout, starterTemplate, TEMPLATE_SLUGS } from '../builder/sections'
 import { t } from '../lib/i18n'
+import { AiLivePreview } from '../builder/AiLive'
 
 // Page Builder menu lands straight in the editor: the home page, or the page list when there is none yet
 export function OpenHomeEditor({ store, token }: PageProps) {
@@ -166,6 +167,18 @@ export function PagesPage({ store, token, notify }: PageProps) {
             {t('Generate')}
           </button>
         </div>
+        {jobId ? (
+          <AiLivePreview
+            key={jobId}
+            shop={store.slug}
+            token={token}
+            jobId={jobId}
+            currency={store.currency}
+            onUse={(job) =>
+              (!hasHome || confirm(t('Put this result into the home page draft? The live page stays until you publish.'))) && importMutation.mutate(job).catch(() => undefined)
+            }
+          />
+        ) : null}
         {jobs.data.length ? (
           <ul className="muted">
             {jobs.data.slice(0, 5).map((j) => (

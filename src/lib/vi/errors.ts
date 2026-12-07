@@ -95,6 +95,8 @@ export const errors: Record<string, string> = {
   'The AI service did not answer in time. Try again later.': 'Dịch vụ AI không trả lời kịp. Hãy thử lại sau.',
   'The AI service sent no edits': 'AI chưa đưa ra thay đổi nào. Hãy nói rõ hơn muốn sửa gì.',
   'The AI service sent no description': 'AI chưa viết được mô tả. Hãy thử lại.',
+  'The AI service sent no text': 'AI chưa viết được gì. Hãy thử lại.',
+  'input.fields must be 1 to 8 texts': 'Khối này không có chữ để AI sửa',
   'Timed out': 'Quá thời gian chờ',
   'fetch failed': 'Không kết nối được dịch vụ AI',
   'Unknown error': 'Lỗi không xác định',
@@ -127,6 +129,8 @@ export const ERROR_PATTERNS: Array<[RegExp, string | ((...m: string[]) => string
   [/^(.+) must be a date \(YYYY-MM-DD\)$/, '$1 phải là ngày (YYYY-MM-DD)'],
   [/^(.+) must be an image URL \(https:\/\/\.\.\.\)$/, '$1 phải là link ảnh (https://...)'],
   [/^(.+) must be a metaobject entry$/, '$1 phải là một mục metaobject'],
+  [/^action must be one of /, 'Kiểu sửa không hợp lệ'],
+  [/^The model did not produce a valid page/, 'AI viết trang bị lỗi. Hãy bấm Tạo lại (mỗi lần AI viết một khác).'],
   [/^The AI service answered HTTP (\d+)$/, 'Dịch vụ AI báo lỗi (HTTP $1)'],
   [/^(.+): unknown type "(.*)"$/, '$1: loại khối "$2" không tồn tại'],
 ]

@@ -3,7 +3,7 @@ import { AppWindow, Award, Box, Boxes, ChartColumn, CircleHelp, Columns3, Databa
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType, ReactNode } from "react"
 import { blocksPlugin, createUsePuck, FieldLabel, outlinePlugin, Puck } from '@puckeditor/core'
-import { ExternalLink, LayoutGrid, LayoutTemplate, ListTree, Save, Sparkles } from 'lucide-react'
+import { ExternalLink, Gauge, LayoutGrid, LayoutTemplate, ListTree, Save, Sparkles } from 'lucide-react'
 import type { Config, Data, Overrides } from '@puckeditor/core'
 import '@puckeditor/core/puck.css'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
@@ -14,6 +14,7 @@ import type { InstalledApp } from '../builder/sections'
 import { accentVars, createSections, LAYOUT_SLUGS, pageMeta, pageRoot, TEMPLATE_SLUGS } from '../builder/sections'
 import type { CustomField, MetaobjectType, PageData } from '../builder/sections'
 import { AiSectionPanel } from '../builder/AiSection'
+import { PageReviewPanel } from '../builder/PageReview'
 import { BuilderTour, tourSeen } from '../builder/BuilderTour'
 import { AiChatPanel } from '../builder/AiChat'
 import { LibraryPanel } from '../builder/Library'
@@ -349,8 +350,14 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
         icon: <Sparkles />,
         render: () => <AiChatPanel pageId={String(param)} slug={store.slug} token={token} config={config} />,
       },
+      {
+        name: 'review',
+        label: t('Page score'),
+        icon: <Gauge />,
+        render: () => <PageReviewPanel slug={store.slug} token={token} pageSlug={slug ?? ''} shopName={store.name} notify={(m) => notifyRef.current(m)} />,
+      },
     ],
-    [param, store.slug, token, config],
+    [param, store.slug, store.name, slug, token, config],
   )
 
   const onPage = (page: PageDetail, message: string) => {

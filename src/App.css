@@ -1124,3 +1124,28 @@ button.ai-inline { padding: 2px 10px; font-size: 13px; }
 .share-link > div { display: flex; gap: 6px; }
 .share-link input { min-width: 0; font-size: 12px; }
 .share-link button { white-space: nowrap; }
+
+/* AI page generation: the page appears block by block while the model writes it (builder/AiLive.tsx) */
+.ai-live { grid-column: 1 / -1; border: 1px solid var(--border, #e3e3e3); border-radius: 12px; overflow: hidden; background: #fff; }
+.ai-live-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border, #e3e3e3); min-height: 48px; }
+.ai-live-status { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.ai-live-dot { width: 10px; height: 10px; border-radius: 50%; background: #7c5cff; animation: ai-pulse 1s ease-in-out infinite; }
+@keyframes ai-pulse { 50% { opacity: .3; transform: scale(.7); } }
+/* the page at desktop width, shown at 55% */
+.ai-live-frame { max-height: 1000px; overflow: auto; zoom: .55; }
+.ai-live-frame .sec-page > div { animation: ai-block-in .7s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes ai-block-in { from { opacity: 0; transform: translateY(40px) scale(.98); } }
+.ai-live-empty { height: 420px; background: linear-gradient(90deg, #f3f3f3 25%, #e9e9ef 50%, #f3f3f3 75%) 0 0 / 200% 100%; animation: ai-shimmer 1.4s linear infinite; }
+@keyframes ai-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .ai-live-frame .sec-page > div, .ai-live-empty, .ai-live-dot { animation: none; } }
+.ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-chip { padding: 4px 10px; border-radius: 999px; font-size: 12px; }
+.page-review { padding: 12px; display: grid; gap: 10px; }
+.page-review-score { font-size: 14px; color: #6b6b6b; }
+.page-review-score strong { font-size: 40px; line-height: 1; margin-right: 2px; }
+.page-review-score.good strong { color: #1a7f37; }
+.page-review-score.ok strong { color: #b26b00; }
+.page-review-score.bad strong { color: #c62828; }
+.page-review ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.page-review li { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid #e3e3e3; border-radius: 8px; font-size: 13px; }
+.page-review li button { justify-self: start; font-size: 12px; padding: 3px 10px; }

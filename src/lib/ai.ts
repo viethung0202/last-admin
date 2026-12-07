@@ -13,3 +13,21 @@ export async function runAiJob<T = unknown>(slug: string, token: string, body: R
   }
   throw new Error(t('The AI is taking too long. Try again later.'))
 }
+
+export type RewriteAction = 'shorter' | 'formal' | 'warm' | 'english' | 'personalize' | 'seo'
+
+// Quick rewrite of a block's texts (ai-service /rewrite on the base model, a few seconds): only the keys sent come back
+export async function rewriteFields(slug: string, token: string, action: RewriteAction, fields: Record<string, string>, context = '') {
+  const result = await runAiJob<{ fields?: Record<string, unknown> }>(slug, token, { brief: action, section: 'Rewrite', input: { action, fields, context: context.slice(0, 1500) } })
+  return Object.fromEntries(Object.entries(result?.fields ?? {}).filter(([k, v]) => k in fields && typeof v === 'string')) as Record<string, string>
+}
+
+// the texts of a block an AI may rewrite: plain text / textarea fields, not links, image URLs or dates
+const NOT_COPY = /url|link|href|endsAt|^id$|color|alt$/i
+export function copyFields(props: Record<string, unknown>, fields: Record<string, { type?: string }> | undefined) {
+  return Object.fromEntries(
+    Object.entries(props)
+      .filter(([k, v]) => typeof v === 'string' && v.trim() && !NOT_COPY.test(k) && ['text', 'textarea'].includes(fields?.[k]?.type ?? ''))
+      .slice(0, 8),
+  ) as Record<string, string>
+}
