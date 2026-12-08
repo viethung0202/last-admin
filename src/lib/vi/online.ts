@@ -170,6 +170,7 @@ export const online: Record<string, string> = {
   '{block}: no image yet': '{block}: chưa có ảnh',
   '{block}: no alt text (blind visitors and Google)': '{block}: chưa có mô tả ảnh (alt) cho người khiếm thị và Google',
   'Open SEO settings': 'Mở phần SEO',
+  'The AI left the text as it was. Try again or pick another option.': 'AI chưa đổi được chữ. Thử lại hoặc chọn kiểu khác.',
   'AI feedback': 'AI nhận xét',
   'AI is reading the page…': 'AI đang đọc trang…',
   'The AI has nothing more to add.': 'AI không có góp ý thêm.',

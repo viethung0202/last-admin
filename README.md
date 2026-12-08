@@ -41,6 +41,8 @@ Backend errors arrive in English; `apiRequest` translates them once (`src/lib/vi
 
 - `PAGE=<page id> npm run help`: walks the 13 tour steps; `--shots` retakes `public/help/*.jpg`.
 - `npm run test:e2e`: on a throwaway page, drags a Heading into an empty Row column, undo/redo, publish (public API +
-  storefront show it), undo then restore the published version from History. Needs the storefront dev server too.
+  storefront show it), undo then restore the published version from History, right-click font size menu and the size box,
+  "Open SEO settings", page text size, "AI feedback" (needs the AI service; `AI=0` skips it). 16 checks. Needs the storefront
+  dev server too. Run it against a backend on the local DB, not Supabase (env ADMIN, API, STOREFRONT, EMAIL, PASSWORD, STORE_SLUG).
 
 `src/builder/sections.tsx` and `sections.css` are identical copies in the storefront repo: change both.

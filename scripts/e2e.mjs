@@ -3,6 +3,8 @@
 //   2. undo / redo (Ctrl+Z, Ctrl+Shift+Z)
 //   3. publish, then the public API and the storefront show the Heading
 //   4. undo again, restore the published version from History: the Heading comes back
+//   5. right-click a text on the canvas -> size menu sets / resets that field's size; the size box beside the field too
+//   6. Page score tab: "Open SEO settings" focuses the SEO title; the page text size; "AI feedback" (skip with AI=0)
 // Each step checks the draft the backend saved (autosave runs 2 s after an edit).
 // Needs the local stack (backend, admin and storefront dev servers) and Chrome; uses playwright-core.
 //   npm run test:e2e
@@ -95,6 +97,44 @@ try {
   d = await draft()
   check(col2(d) === 'Heading', `restore: the draft has the published Heading again (column 2: [${col2(d)}])`)
   check((await f.locator('.sec-col').nth(1).locator('h2, h3, h4').count()) === 1, 'restore: the canvas shows it')
+
+  // 5. font size of one text field: right-click menu on the canvas, then the size box in the fields panel
+  const left = () => f.locator('[data-field="text"]', { hasText: 'Cột trái' }).first()
+  const leftSize = async () => (await draft()).content[0].props.c1[0].props.fontSizes?.text
+  await left().click({ button: 'right' })
+  await p.locator('.text-menu').waitFor({ timeout: 5000 })
+  await p.locator('.text-menu-sizes button', { hasText: /^32$/ }).click()
+  await p.waitForTimeout(3500)
+  check((await leftSize()) === '32', `right-click: the draft has size 32 for the text (${await leftSize()})`)
+  const px = await left().evaluate((el) => getComputedStyle(el).fontSize).catch(() => '')
+  check(px === '32px', `right-click: the canvas shows it at ${px}`)
+  await left().click({ button: 'right' })
+  await p.locator('.text-menu-reset').click()
+  await p.waitForTimeout(3500)
+  check((await leftSize()) === undefined, 'right-click: "Default size" removes it')
+  await left().click()
+  await p.locator('select.field-size:visible').first().selectOption('20')
+  await p.waitForTimeout(3500)
+  check((await leftSize()) === '20', `size box: the draft has size 20 (${await leftSize()})`)
+
+  // 6. Page score tab
+  await p.locator('[class*="_NavItem_"] >> text=Chấm điểm').click()
+  await p.locator('.page-review-score').waitFor({ timeout: 5000 })
+  await p.locator('.page-review-actions button', { hasText: 'Mở phần SEO' }).click()
+  await p.waitForTimeout(1000)
+  check((await p.evaluate(() => document.activeElement?.getAttribute('name'))) === 'seoTitle', 'score: "Open SEO settings" focuses the SEO title')
+  // Puck's select has no name: find it by its title, options are JSON values
+  await p.locator('select[title="Cỡ chữ (16 = bình thường)"]:visible').first().selectOption({ label: '20' })
+  await p.waitForTimeout(3500)
+  d = await draft()
+  const zoom = await f.locator('.sec-page').first().evaluate((el) => el.style.getPropertyValue('--sec-tx')).catch(() => '')
+  check(d.root?.props?.textSize === '20' && Number(zoom) === 1.25, `page text size: 20 saved, canvas --sec-tx ${zoom}`)
+  if (env('AI', '1') !== '0') {
+    await p.locator('.page-review-actions button', { hasText: 'AI nhận xét' }).click()
+    const got = await p.locator('.page-review-sub').waitFor({ timeout: 120000 }).then(() => true, () => false)
+    const tips = await p.locator('.page-review ul').nth(1).locator('li').count().catch(() => 0)
+    check(got, `AI feedback: answered (${tips} tips)`)
+  }
 } catch (e) {
   fails.push(e.message)
   console.error(e.message)

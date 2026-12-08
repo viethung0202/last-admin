@@ -19,7 +19,10 @@ export type RewriteAction = 'shorter' | 'formal' | 'warm' | 'english' | 'persona
 // Quick rewrite of a block's texts (ai-service /rewrite on the base model, a few seconds): only the keys sent come back
 export async function rewriteFields(slug: string, token: string, action: RewriteAction, fields: Record<string, string>, context = '') {
   const result = await runAiJob<{ fields?: Record<string, unknown> }>(slug, token, { brief: action, section: 'Rewrite', input: { action, fields, context: context.slice(0, 1500) } })
-  return Object.fromEntries(Object.entries(result?.fields ?? {}).filter(([k, v]) => k in fields && typeof v === 'string')) as Record<string, string>
+  const out = Object.fromEntries(Object.entries(result?.fields ?? {}).filter(([k, v]) => k in fields && typeof v === 'string')) as Record<string, string>
+  // the small model sometimes hands the texts back as they were: say so instead of "Fixed"
+  if (Object.keys(out).length && Object.entries(out).every(([k, v]) => v.trim() === (fields[k] ?? '').trim())) throw new Error(t('The AI left the text as it was. Try again or pick another option.'))
+  return out
 }
 
 // the texts of a block an AI may rewrite: plain text / textarea fields, not links, image URLs or dates
