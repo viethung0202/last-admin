@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createUsePuck } from '@puckeditor/core'
 import type { ComponentData, Config, Data } from '@puckeditor/core'
-import { copyFields, rewriteFields } from '../lib/ai'
+import { copyFields, rewriteFields, runAiJob } from '../lib/ai'
 import type { RewriteAction } from '../lib/ai'
 import { t } from '../lib/i18n'
 
@@ -57,6 +57,8 @@ export function PageReviewPanel({ slug, token, pageSlug, shopName, notify }: { s
   const config = usePuck((s) => s.config)
   const dispatch = usePuck((s) => s.dispatch)
   const [busy, setBusy] = useState('')
+  // AI advice on the copy: the block it is about is kept by id, so it still points right after other edits
+  const [tips, setTips] = useState<Array<{ id: string | null; text: string; fix: string }> | null>(null)
 
   const home = pageSlug === 'home'
   const special = ['header', 'footer', 'product', 'collection'].includes(pageSlug)
@@ -97,13 +99,49 @@ export function PageReviewPanel({ slug, token, pageSlug, shopName, notify }: { s
     return { ...issue, fix }
   })
   const value = special ? 100 : score(issues)
+  const tipIssues: Issue[] = (tips ?? []).map((tip, i) => {
+    const b = tip.id ? blocks.find((x) => x.item.props.id === tip.id) : undefined
+    const fix: Fix | undefined =
+      b && tip.fix !== 'none' ? { label: t('Fix it for me'), run: ai(b, tip.fix as RewriteAction) } : b ? { label: t('Show'), run: () => select(b) } : undefined
+    return { key: `tip:${i}`, weight: 0, text: b ? `${name(config, b)}: ${tip.text}` : tip.text, fix }
+  })
+
+  async function askAi() {
+    const sent = blocks.slice(0, 40)
+    setBusy('ai-review')
+    try {
+      const result = await runAiJob<{ tips?: Array<{ block: number; text: string; fix: string }> }>(slug, token, {
+        brief: 'review',
+        section: 'Review',
+        input: { blocks: sent.map((b) => ({ type: b.item.type, text: Object.values(copyFields(b.item.props as Props, config.components[b.item.type]?.fields as Record<string, { type?: string }> | undefined)).join(' | ').slice(0, 500) })) },
+      })
+      setTips((result?.tips ?? []).map((tip) => ({ id: tip.block >= 0 ? String(sent[tip.block]?.item.props.id ?? '') || null : null, text: tip.text, fix: tip.fix })))
+    } catch (e) {
+      notify(e instanceof Error ? e.message : t('AI generation failed'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  // page settings (root fields) are shown when no block is selected; then jump to the SEO title box
+  function openSeo() {
+    dispatch({ type: 'setUi', ui: { itemSelector: null, rightSideBarVisible: true } })
+    window.setTimeout(() => {
+      // Puck keeps a hidden copy of the fields panel: take the one on screen
+      const box = [...document.querySelectorAll<HTMLInputElement>('input[name="seoTitle"]')].find((x) => x.offsetParent)
+      box?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      box?.focus({ preventScroll: true })
+    }, 150)
+  }
 
   async function run(issue: Issue) {
     if (!issue.fix) return
     setBusy(issue.key)
     try {
       await issue.fix.run()
-      if (issue.fix.label !== t('Show')) notify(t('Fixed. Undo with Ctrl+Z if you prefer the old one.'))
+      if (issue.fix.label === t('Show')) return
+      notify(t('Fixed. Undo with Ctrl+Z if you prefer the old one.'))
+      if (issue.key.startsWith('tip:')) setTips((all) => (all ?? []).filter((_, i) => `tip:${i}` !== issue.key))
     } catch (e) {
       notify(e instanceof Error ? e.message : t('AI generation failed'))
     } finally {
@@ -118,18 +156,40 @@ export function PageReviewPanel({ slug, token, pageSlug, shopName, notify }: { s
       </div>
       {special ? <p className="muted">{t('Header, footer and templates are not scored.')}</p> : null}
       {!special && !issues.length ? <p>{t('Looks good! Nothing to fix.')}</p> : null}
-      <ul>
-        {issues.map((issue) => (
-          <li key={issue.key}>
-            <span>{issue.text}</span>
-            {issue.fix ? (
-              <button type="button" disabled={!!busy} onClick={() => void run(issue)}>
-                {busy === issue.key ? t('Writing…') : issue.fix.label}
-              </button>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+      <div className="page-review-actions">
+        <button type="button" onClick={openSeo}>
+          {t('Open SEO settings')}
+        </button>
+        {special ? null : (
+          <button type="button" disabled={!!busy} onClick={() => void askAi()}>
+            {busy === 'ai-review' ? t('AI is reading the page…') : t('AI feedback')}
+          </button>
+        )}
+      </div>
+      <IssueList issues={issues} busy={busy} run={run} />
+      {tips ? (
+        <>
+          <strong className="page-review-sub">{t('AI feedback')}</strong>
+          {tipIssues.length ? <IssueList issues={tipIssues} busy={busy} run={run} /> : <p className="muted">{t('The AI has nothing more to add.')}</p>}
+        </>
+      ) : null}
     </div>
+  )
+}
+
+function IssueList({ issues, busy, run }: { issues: Issue[]; busy: string; run: (issue: Issue) => Promise<void> }) {
+  return (
+    <ul>
+      {issues.map((issue) => (
+        <li key={issue.key}>
+          <span>{issue.text}</span>
+          {issue.fix ? (
+            <button type="button" disabled={!!busy} onClick={() => void run(issue)}>
+              {busy === issue.key ? t('Writing…') : issue.fix.label}
+            </button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   )
 }

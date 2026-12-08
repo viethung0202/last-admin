@@ -97,6 +97,7 @@ export const errors: Record<string, string> = {
   'The AI service sent no description': 'AI chưa viết được mô tả. Hãy thử lại.',
   'The AI service sent no text': 'AI chưa viết được gì. Hãy thử lại.',
   'input.fields must be 1 to 8 texts': 'Khối này không có chữ để AI sửa',
+  'input.blocks must be 1 to 40 blocks': 'Trang chưa có khối nào để AI nhận xét',
   'Timed out': 'Quá thời gian chờ',
   'fetch failed': 'Không kết nối được dịch vụ AI',
   'Unknown error': 'Lỗi không xác định',

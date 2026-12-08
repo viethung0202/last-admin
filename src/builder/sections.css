@@ -569,3 +569,13 @@ html:has(.sec-page) { overflow-x: clip; }
 .sec-map iframe.h-large { height: 560px; }
 .sec-map-text { margin-bottom: 16px; color: var(--sec-muted); }
 .sec-map-text p { margin: 0 0 4px; }
+/* Text size like an office app (page setting, then a block's Style on top; --sec-tx = size / 16 set inline):
+   body text gets exactly that size in px, headings and buttons are zoomed by the same ratio (their sizes are px/clamp,
+   so a font-size on the page would not reach them). Images and spacing keep their size. Nested text is skipped. */
+:is(.sec-page.tx, .sec-style.tx) :is(h1, h2, h3, h4, h5, h6, .sec-btn):not(:is(h1, h2, h3, h4, h5, h6, p, li, dt, dd, summary, blockquote, figcaption, .sec-btn) *) { zoom: var(--sec-tx, 1); }
+:is(.sec-page.tx, .sec-style.tx) :is(p, li, dt, dd, summary, blockquote, figcaption):not(:is(h1, h2, h3, h4, h5, h6, p, li, dt, dd, summary, blockquote, figcaption, .sec-btn) *) { font-size: calc(var(--sec-tx, 1) * 16px); }
+/* A text field's own size (Sized in sections.tsx): exact px, undoing the Text size zoom of its heading/button, and
+   capped on phones so a big heading still fits */
+.sec-fs { font-size: var(--sec-fs); }
+:is(.sec-page.tx, .sec-style.tx) :is(h1, h2, h3, h4, h5, h6, .sec-btn) .sec-fs { zoom: calc(1 / var(--sec-tx, 1)); }
+@media (max-width: 750px) { .sec-fs { font-size: min(var(--sec-fs), 10vw); } }

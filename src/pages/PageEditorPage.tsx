@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { isValidElement, useEffect, useMemo, useRef, useState } from "react"
 import { AppWindow, Award, Box, Boxes, ChartColumn, CircleHelp, Columns3, Database, FileText, FolderOpen, GalleryHorizontal, Heading, Image, Images, LayoutList, LayoutPanelLeft, Link2, MapPin, Megaphone, Minus, MousePointerClick, MoveVertical, PanelBottom, PanelTop, PanelsTopLeft, Puzzle, Quote, Scale, Shapes, ShoppingBag, SquareStack, Tag, Timer, Type, Video } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType, ReactNode } from "react"
@@ -11,10 +11,11 @@ import { ShareLink } from '../components/ShareLink'
 import { formatDate, formatMoney, storefrontUrl } from '../lib/format'
 import type { Collection, PageDetail, PageProps, PageSummary, Product, TemplateDetail } from '../lib/types'
 import type { InstalledApp } from '../builder/sections'
-import { accentVars, createSections, LAYOUT_SLUGS, pageMeta, pageRoot, TEMPLATE_SLUGS } from '../builder/sections'
+import { accentVars, createSections, FONT_SIZES, LAYOUT_SLUGS, pageMeta, pageRoot, TEMPLATE_SLUGS } from '../builder/sections'
 import type { CustomField, MetaobjectType, PageData } from '../builder/sections'
 import { AiSectionPanel } from '../builder/AiSection'
 import { PageReviewPanel } from '../builder/PageReview'
+import { CanvasTextMenu } from '../builder/TextMenu'
 import { BuilderTour, tourSeen } from '../builder/BuilderTour'
 import { AiChatPanel } from '../builder/AiChat'
 import { LibraryPanel } from '../builder/Library'
@@ -108,6 +109,41 @@ function translateFields(fields: FieldMap, up?: Upload, nested: false | 'style' 
 
 const usePuck = createUsePuck()
 
+// the canvas texts get data-field=<prop>, so a right-click there knows which field to size (builder/TextMenu.tsx)
+const markInline = (p: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(p).map(([k, v]) => [k, INLINE.has(k) && isValidElement(v) ? <span data-field={k}>{v}</span> : v]))
+
+// Puck hands render() only the props that have a field; fontSizes has no input of its own (the boxes sit by each text)
+const FONT_SIZES_FIELD = { type: 'custom' as const, render: () => <></> }
+
+// "Size" next to a block's display texts (title, text...), like a font size box in an office app: stored per field in
+// props.fontSizes; sections.tsx renders the text at that px. Page settings, list rows and links get none.
+function SizedField({ name, children }: { name: string; children: ReactNode }) {
+  const selected = usePuck((s) => s.selectedItem)
+  const selector = usePuck((s) => s.appState.ui.itemSelector)
+  const dispatch = usePuck((s) => s.dispatch)
+  if (!selected || !selector || !INLINE.has(name)) return <>{children}</>
+  const sizes = (selected.props.fontSizes ?? {}) as Record<string, string>
+  const pick = (value: string) => {
+    const { [name]: _old, ...rest } = sizes
+    const fontSizes = value ? { ...rest, [name]: value } : rest
+    dispatch({ type: 'replace', destinationIndex: selector.index, destinationZone: selector.zone ?? 'root:default-zone', data: { ...selected, props: { ...selected.props, fontSizes } } })
+  }
+  return (
+    <div className="sized-field">
+      <select className="field-size" aria-label={t('Text size')} title={t('Text size')} value={sizes[name] ?? ''} onChange={(e) => pick(e.target.value)}>
+        <option value="">{t('Font size')}</option>
+        {FONT_SIZES.map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+      {children}
+    </div>
+  )
+}
+
 // how Google and Facebook will show the page (Shopify / Wix "search engine listing")
 function SeoPreview({ site, shop, page }: { site: string; shop?: string; page?: string }) {
   const data = usePuck((s) => s.appState.data) as unknown as PageData
@@ -186,7 +222,7 @@ function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: strin
     components: Object.fromEntries(
       Object.entries(sections).map(([type, s]) => [
         type,
-        { label: t(s.label), fields: withAlt(type, { ...translateFields(s.fields, up), ...extra[type] }), defaultProps: s.defaultProps, render: s.render },
+        { label: t(s.label), fields: { ...withAlt(type, { ...translateFields(s.fields, up), ...extra[type] }), fontSizes: FONT_SIZES_FIELD }, defaultProps: s.defaultProps, render: (p: Record<string, unknown>) => s.render(markInline(p)) },
       ]),
     ),
     root: {
@@ -301,6 +337,8 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
   notifyRef.current = notify
   const overrides = useMemo<Partial<Overrides>>(
     () => ({
+      // right-click a text on the canvas -> font size menu
+      iframe: ({ children, document }) => <CanvasTextMenu document={document}>{children}</CanvasTextMenu>,
       drawerItem: ({ name }) => {
         const Icon = BLOCK_ICONS[name] ?? Puzzle
         return (
@@ -312,6 +350,8 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
       },
       // "Collection" pickers (Product grid, Collection metafields): a way to make a new one without leaving the draft
       fieldTypes: {
+        text: ({ children, name }) => <SizedField name={name}>{children}</SizedField>,
+        textarea: ({ children, name }) => <SizedField name={name}>{children}</SizedField>,
         select: ({ children, name }) =>
           name === 'collection' ? (
             <>

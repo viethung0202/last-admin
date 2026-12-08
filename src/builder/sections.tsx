@@ -97,7 +97,7 @@ const COLUMN_SLOTS = ['c1', 'c2', 'c3', 'c4']
 
 // Only http(s) images and same-site / http(s) / mailto links ever reach the DOM.
 // Image with text / Card: the editor's alt field (admin-only, so the AI registry stays the same), else the heading
-const altOf = (p: Record<string, unknown>) => str(p.alt).trim() || (typeof p.title === 'string' ? p.title : '')
+const altOf = (p: Record<string, unknown>) => str(p.alt).trim() || str(p.title)
 const safeSrc = (url: unknown) => (typeof url === 'string' && /^https?:\/\//i.test(url) ? url : undefined)
 const safeHref = (url: unknown) =>
   typeof url === 'string' && /^(#\/|\/(?!\/)|https?:\/\/|mailto:)/i.test(url) ? url : undefined
@@ -139,7 +139,31 @@ const CARD_SIZES = '(max-width: 750px) 50vw, 25vw'
 // list props come from JSON that the AI or an old draft wrote: only objects survive, at most `max`
 const items = (value: unknown, max = 24): Array<Record<string, unknown>> =>
   (Array.isArray(value) ? value : []).filter((x) => x && typeof x === 'object').slice(0, max)
-const str = (value: unknown) => (typeof value === 'string' ? value : '')
+// A text field with its own size (props.fontSizes, set next to the field in the editor): the value arrives wrapped in
+// <Sized>, which txt() shows as is; str() and paragraphs() unwrap it so logic and attributes still get the string.
+function Sized({ v, px }: { v: ReactNode; px: number }) {
+  return (
+    <span className="sec-fs" style={{ '--sec-fs': `${px}px` } as CSSProperties}>
+      {v}
+    </span>
+  )
+}
+const unsized = (value: unknown): [unknown, number] => (isValidElement(value) && value.type === Sized ? [(value.props as { v: unknown }).v, (value.props as { px: number }).px] : [value, 0])
+export const FONT_SIZES = ['10', '11', '12', '13', '14', '16', '18', '20', '24', '28', '32', '36', '40', '48', '56', '64', '72'] as const
+function withFontSizes(p: Record<string, unknown>) {
+  const sizes = p.fontSizes && typeof p.fontSizes === 'object' ? (p.fontSizes as Record<string, unknown>) : null
+  if (!sizes) return p
+  const out = { ...p }
+  for (const [key, size] of Object.entries(sizes)) {
+    const v = out[key]
+    if ((FONT_SIZES as readonly unknown[]).includes(size) && ((typeof v === 'string' && v) || isValidElement(v))) out[key] = <Sized v={v as ReactNode} px={Number(size)} />
+  }
+  return out
+}
+const str = (value: unknown) => {
+  const v = unsized(value)[0]
+  return typeof v === 'string' ? v : ''
+}
 // a text prop to display: in the editor Puck hands over its inline-edit element for the text fields typed on the
 // canvas (admin PageEditorPage INLINE), on the storefront it is the string. Use str() where the value is logic or an attribute.
 const txt = (value: unknown): ReactNode => (typeof value === 'string' || isValidElement(value) ? value : '')
@@ -223,11 +247,14 @@ function tiltCards(el: HTMLDivElement | null) {
 }
 
 const opts = (...values: string[]) => values.map((v) => ({ label: v[0].toUpperCase() + v.slice(1), value: v }))
-const paragraphs = (text: unknown) =>
-  isValidElement(text) ? <p className="sec-pre">{text}</p> : str(text)
+const paragraphs = (text: unknown) => {
+  const [v, px] = unsized(text)
+  const size = (n: ReactNode) => (px ? <Sized v={n} px={px} /> : n)
+  return isValidElement(v) ? <p className="sec-pre">{size(v)}</p> : str(v)
     .split(/\n\s*\n/)
     .filter((p) => p.trim())
-    .map((p, i) => <p key={i}>{p}</p>)
+    .map((p, i) => <p key={i}>{size(p)}</p>)
+}
 
 // Every block's "Style" group (Elementor/Divi "Advanced" tab): spacing, background, alignment, width,
 // hide per device, entrance animation. Values become classes on a wrapper (.sec-style in sections.css).
@@ -239,6 +266,8 @@ const STYLE_OPTIONS = {
   width: ['auto', 'narrow', 'full'],
   hide: ['none', 'mobile', 'desktop'],
   animation: ['none', 'fade', 'slide-up', 'zoom', 'slide-left', 'slide-right', 'flip-up', 'swing', 'depth'],
+  // body text in px like an office app (headings scale with it); 16 = as designed
+  textSize: ['auto', '10', '11', '12', '13', '14', '15', '16', '18', '20', '22', '24', '28', '32'],
   // phones only (max-width 750px), on top of the above
   mobileAlign: ['auto', 'left', 'center', 'right'],
   mobileSpace: ['auto', 'none', 'small'],
@@ -246,7 +275,7 @@ const STYLE_OPTIONS = {
 } as const
 const STYLE_LABELS: Record<keyof typeof STYLE_OPTIONS, string> = {
   spaceTop: 'Space above', spaceBottom: 'Space below', background: 'Background', align: 'Text alignment',
-  width: 'Width', hide: 'Hide on', animation: 'Entrance animation',
+  width: 'Width', hide: 'Hide on', animation: 'Entrance animation', textSize: 'Text size',
   mobileAlign: 'Phone: text alignment', mobileSpace: 'Phone: space above/below', mobileText: 'Phone: text size',
 }
 export const STYLE_DEFAULTS = Object.fromEntries(Object.entries(STYLE_OPTIONS).map(([k, v]) => [k, v[0]]))
@@ -263,7 +292,14 @@ const STYLE_FIELD = {
     imageUrl: { type: 'text', label: 'Background image URL' },
   },
 } satisfies Field
-const STYLE_CLASS: Record<keyof typeof STYLE_OPTIONS, string> = { spaceTop: 'st', spaceBottom: 'sb', background: 'bg', align: 'al', width: 'w', hide: 'hide', animation: 'anim', mobileAlign: 'mal', mobileSpace: 'msp', mobileText: 'mtx' }
+const STYLE_CLASS: Record<keyof typeof STYLE_OPTIONS, string> = { spaceTop: 'st', spaceBottom: 'sb', background: 'bg', align: 'al', width: 'w', hide: 'hide', animation: 'anim', textSize: 'tx', mobileAlign: 'mal', mobileSpace: 'msp', mobileText: 'mtx' }
+
+// a text size from the list -> zoom for the text elements (sections.css .tx), relative to the 16px the blocks are drawn at
+const ROOT_TEXT_SIZES = ['12', '13', '14', '15', '16', '17', '18', '20'] as const
+// 0 = nothing to set: a block on 'auto' follows the page, a page on 16 is as designed (a block on 16 still overrides the page)
+function textZoom(value: unknown, allowed: readonly string[], none: string) {
+  return typeof value === 'string' && value !== none && allowed.includes(value) ? Number(value) / 16 : 0
+}
 
 // wraps a block in its style classes; nothing changes for a block left on the defaults
 function styled(style: unknown, node: ReactNode): ReactNode {
@@ -273,10 +309,17 @@ function styled(style: unknown, node: ReactNode): ReactNode {
     .map(([k]) => `${STYLE_CLASS[k as keyof typeof STYLE_OPTIONS]}-${s[k]}`)
   const image = safeSrc(s.imageUrl)
   if (image) classes.push('bg-image')
-  if (!classes.length) return node
+  const css: Record<string, string | number> = {}
   // React sets the value with style.setProperty, so a URL cannot add other declarations
+  if (image) css['--sec-style-image'] = `url(${JSON.stringify(cdn(image, screenWidth()))})`
+  const tx = textZoom(s.textSize, STYLE_OPTIONS.textSize, 'auto')
+  if (tx) {
+    css['--sec-tx'] = tx
+    classes.push('tx')
+  }
+  if (!classes.length) return node
   return (
-    <div className={`sec-style ${classes.join(' ')}`} style={image ? ({ '--sec-style-image': `url(${JSON.stringify(cdn(image, screenWidth()))})` } as CSSProperties) : undefined}>
+    <div className={`sec-style ${classes.join(' ')}`} style={Object.keys(css).length ? (css as CSSProperties) : undefined}>
       {node}
     </div>
   )
@@ -285,7 +328,7 @@ const withStyle = (defs: Record<string, SectionDef>): Record<string, SectionDef>
   Object.fromEntries(
     Object.entries(defs).map(([type, d]) => [
       type,
-      { ...d, fields: { ...d.fields, style: STYLE_FIELD }, defaultProps: { ...d.defaultProps, style: STYLE_DEFAULTS }, render: (p) => styled(p.style, d.render(p)) },
+      { ...d, fields: { ...d.fields, style: STYLE_FIELD }, defaultProps: { ...d.defaultProps, style: STYLE_DEFAULTS }, render: (p) => styled(p.style, d.render(withFontSizes(p))) },
     ]),
   )
 
@@ -1700,16 +1743,21 @@ export const pageRoot = {
     bodyFont: choice('Body font', GOOGLE_FONTS),
     radius: { type: 'select', label: 'Corners', options: [{ label: 'From palette', value: '' }, ...opts('none', 'small', 'medium', 'large')] },
     buttonShape: { type: 'radio', label: 'Button shape', options: [{ label: 'From palette', value: '' }, ...opts('square', 'rounded', 'pill')] },
+    textSize: { type: 'select', label: 'Text size (16 = normal)', options: opts(...ROOT_TEXT_SIZES) },
     effects: { type: 'radio', label: '3D effects', options: [{ label: 'Off', value: 'off' }, { label: 'On', value: 'on' }] },
     // search / share preview; the storefront writes them into <title> and <meta> (pageMeta)
     seoTitle: { type: 'text', label: 'SEO title (Google, about 60 characters)' },
     seoDescription: { type: 'textarea', label: 'SEO description (about 160 characters)' },
     ogImage: { type: 'text', label: 'Share image URL (Facebook, Zalo)' },
   } satisfies Record<string, Field>,
-  defaultProps: { palette: 'default', font: 'sans', brandColor: '', bgColor: '', textColor: '', bgImage: '', bgOverlay: 'medium', headingFont: '', bodyFont: '', radius: '', buttonShape: '', effects: 'off', seoTitle: '', seoDescription: '', ogImage: '' },
-  render: ({ children, palette, font, effects, ...look }: Look & { children?: ReactNode; palette?: unknown; font?: unknown; effects?: unknown }) => (
+  defaultProps: { palette: 'default', font: 'sans', brandColor: '', bgColor: '', textColor: '', bgImage: '', bgOverlay: 'medium', headingFont: '', bodyFont: '', radius: '', buttonShape: '', textSize: '16', effects: 'off', seoTitle: '', seoDescription: '', ogImage: '' },
+  render: ({ children, palette, font, effects, textSize, ...look }: Look & { children?: ReactNode; palette?: unknown; font?: unknown; effects?: unknown; textSize?: unknown }) => (
     // tiltCards always listens: Image blocks can tilt on their own; other cards only move under .fx-3d (CSS)
-    <div className={`sec-page${effects === 'on' ? ' fx-3d' : ''}${safeSrc(look.bgImage) ? ' has-bg-image' : ''} ${lookClass(palette, font)}`} style={lookStyle(look)} ref={tiltCards}>
+    <div
+      className={`sec-page${effects === 'on' ? ' fx-3d' : ''}${textZoom(textSize, ROOT_TEXT_SIZES, '16') ? ' tx' : ''}${safeSrc(look.bgImage) ? ' has-bg-image' : ''} ${lookClass(palette, font)}`}
+      style={textZoom(textSize, ROOT_TEXT_SIZES, '16') ? ({ ...lookStyle(look), '--sec-tx': textZoom(textSize, ROOT_TEXT_SIZES, '16') } as CSSProperties) : lookStyle(look)}
+      ref={tiltCards}
+    >
       <FontLinks fonts={[look.headingFont, look.bodyFont]} />
       {children}
     </div>
@@ -1764,7 +1812,7 @@ function renderSection(section: SectionData, sections: Record<string, SectionDef
 
 // The page's look (palette, fonts, colours, background) when it changes any of them from the defaults, else undefined.
 // The storefront passes it to the shared header/footer so they match the page being viewed.
-const LOOK_KEYS = ['palette', 'font', 'brandColor', 'bgColor', 'textColor', 'bgImage', 'bgOverlay', 'headingFont', 'bodyFont', 'radius', 'buttonShape'] as const
+const LOOK_KEYS = ['palette', 'font', 'brandColor', 'bgColor', 'textColor', 'bgImage', 'bgOverlay', 'headingFont', 'bodyFont', 'radius', 'buttonShape', 'textSize'] as const
 export function pageLook(data: PageData | undefined): Record<string, unknown> | undefined {
   const p = data?.root?.props ?? {}
   const look = Object.fromEntries(LOOK_KEYS.map((k) => [k, p[k] ?? pageRoot.defaultProps[k]]))
