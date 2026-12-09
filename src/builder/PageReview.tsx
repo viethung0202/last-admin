@@ -99,7 +99,10 @@ export function PageReviewPanel({ slug, token, pageSlug, shopName, notify }: { s
     return { ...issue, fix }
   })
   const value = special ? 100 : score(issues)
-  const tipIssues: Issue[] = (tips ?? []).map((tip, i) => {
+  // a block the score already flags (sample text, long text...) is not repeated under AI feedback
+  const flagged = new Set(issues.map((x) => x.block?.item.props.id).filter(Boolean))
+  // keys keep the index in `tips`, which run() uses to drop a tip once fixed
+  const tipIssues: Issue[] = (tips ?? []).flatMap((tip, i) => (tip.id && flagged.has(tip.id) ? [] : [{ tip, i }])).map(({ tip, i }) => {
     const b = tip.id ? blocks.find((x) => x.item.props.id === tip.id) : undefined
     const fix: Fix | undefined =
       b && tip.fix !== 'none' ? { label: t('Fix it for me'), run: ai(b, tip.fix as RewriteAction) } : b ? { label: t('Show'), run: () => select(b) } : undefined
