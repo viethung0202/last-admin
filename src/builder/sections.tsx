@@ -532,7 +532,14 @@ export function SearchBox({ placeholder, className }: { placeholder: string; cla
         if (q && win) win.location.hash = `#/search/${encodeURIComponent(q)}`
       }}
     >
-      <input type="search" name="q" placeholder={placeholder} aria-label={placeholder} maxLength={100} />
+      {/* magnifier icon; the field opens when it gets focus (clicking the icon focuses it: the label wraps both) */}
+      <label title={placeholder}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <input type="search" name="q" placeholder={placeholder} aria-label={placeholder} maxLength={100} />
+      </label>
     </form>
   )
 }

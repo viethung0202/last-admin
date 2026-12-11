@@ -562,7 +562,14 @@ html:has(.sec-page) { overflow-x: clip; }
   .sec-site-footer { grid-template-columns: 1fr 1fr; }
   .sec-site-footer > div:first-child { grid-column: 1 / -1; }
 }
-.sec-search input { font: inherit; width: 200px; max-width: 100%; padding: 7px 12px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 999px; background: transparent; color: inherit; box-sizing: border-box; }
+.sec-search label { display: flex; align-items: center; gap: 6px; padding: 6px; border: 1px solid transparent; border-radius: 999px; cursor: pointer; transition: border-color .2s, padding .2s; }
+.sec-search input { font: inherit; width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; transition: width .2s; }
+.sec-search:focus-within label, .sec-search:has(input:not(:placeholder-shown)) label { padding: 6px 12px; border-color: color-mix(in srgb, currentColor 30%, transparent); }
+/* the pill's border is the focus ring; no second outline/box on the field itself (beats the shop's input:focus rules) */
+.sec-search label input:is(:focus, :focus-visible) { outline: 0; box-shadow: none; border: 0; }
+.sec-search:focus-within label { border-color: currentColor; }
+.sec-search:focus-within input, .sec-search input:not(:placeholder-shown) { width: 180px; max-width: 50vw; }
+@media (prefers-reduced-motion: reduce) { .sec-search label, .sec-search input { transition: none; } }
 .sec-site-header nav a.active { border-bottom-color: var(--sec-accent); font-weight: 600; }
 .sec-map iframe { display: block; width: 100%; border: 0; border-radius: var(--sec-radius); background: var(--sec-surface); }
 .sec-map iframe.h-small { height: 260px; }
