@@ -299,6 +299,8 @@ export const builder: Record<string, string> = {
   'New link': 'Liên kết mới',
   'Add collections to the menu': 'Thêm danh mục vào menu',
   'Stick to the top': 'Dính trên cùng khi cuộn',
+  'Search box': 'Ô tìm kiếm',
+  'Search products': 'Tìm sản phẩm',
   'Footer: links and contact': 'Chân trang: liên kết và liên hệ',
   'About the store': 'Giới thiệu cửa hàng',
   'Link columns': 'Cột liên kết',

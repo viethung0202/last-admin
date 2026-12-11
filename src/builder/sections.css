@@ -562,6 +562,7 @@ html:has(.sec-page) { overflow-x: clip; }
   .sec-site-footer { grid-template-columns: 1fr 1fr; }
   .sec-site-footer > div:first-child { grid-column: 1 / -1; }
 }
+.sec-search input { font: inherit; width: 200px; max-width: 100%; padding: 7px 12px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 999px; background: transparent; color: inherit; box-sizing: border-box; }
 .sec-site-header nav a.active { border-bottom-color: var(--sec-accent); font-weight: 600; }
 .sec-map iframe { display: block; width: 100%; border: 0; border-radius: var(--sec-radius); background: var(--sec-surface); }
 .sec-map iframe.h-small { height: 260px; }

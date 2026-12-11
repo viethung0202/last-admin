@@ -518,6 +518,25 @@ function CountUp({ value }: { value: number }) {
   return <span ref={ref}>{shown.toLocaleString('vi-VN')}</span>
 }
 
+// Product search: goes to the storefront's #/search/<words> (filtered client-side there). Uses the frame's own window,
+// so in the editor canvas it only changes the preview's hash.
+export function SearchBox({ placeholder, className }: { placeholder: string; className?: string }) {
+  return (
+    <form
+      role="search"
+      className={`sec-search${className ? ` ${className}` : ''}`}
+      onSubmit={(e) => {
+        e.preventDefault()
+        const q = String(new FormData(e.currentTarget).get('q') ?? '').trim()
+        const win = e.currentTarget.ownerDocument.defaultView
+        if (q && win) win.location.hash = `#/search/${encodeURIComponent(q)}`
+      }}
+    >
+      <input type="search" name="q" placeholder={placeholder} aria-label={placeholder} maxLength={100} />
+    </form>
+  )
+}
+
 function Countdown({ end, labels, doneText }: { end: number; labels: string[]; doneText: string }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -1528,6 +1547,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         collections: { type: 'radio', label: 'Add collections to the menu', options: [{ label: 'Off', value: 'off' }, { label: 'On', value: 'on' }] },
         layout: { type: 'radio', label: 'Layout', options: opts('left', 'center') },
         sticky: { type: 'radio', label: 'Stick to the top', options: [{ label: 'Off', value: 'off' }, { label: 'On', value: 'on' }] },
+        search: { type: 'radio', label: 'Search box', options: [{ label: 'Off', value: 'off' }, { label: 'On', value: 'on' }] },
       },
       defaultProps: {
         imageUrl: '',
@@ -1535,6 +1555,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         collections: 'on',
         layout: 'left',
         sticky: 'on',
+        search: 'on',
       },
       render: (p) => {
         const logo = safeSrc(p.imageUrl) ?? safeSrc(ctx.store?.logoUrl)
@@ -1556,6 +1577,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
                 </a>
               ))}
             </nav>
+            {p.search === 'on' ? <SearchBox placeholder={tr('Search products')} /> : null}
           </header>
         )
       },
