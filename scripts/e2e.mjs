@@ -5,6 +5,10 @@
 //   4. undo again, restore the published version from History: the Heading comes back
 //   5. right-click a text on the canvas -> size menu sets / resets that field's size; the size box beside the field too
 //   6. Page score tab: "Open SEO settings" focuses the SEO title; the page text size; "AI feedback" (skip with AI=0)
+//   7. on a 2nd throwaway page, the plain-user fields: link picker (+ bad-link warning), "Choose…" sample photo,
+//      date-time picker, emoji grid; a dropped FAQ starts in Vietnamese
+//   8. language: the editor and the AI assistant suggestions switch to English
+//   9. Pages tab: "Use as new page" on a finished AI job makes a separate page, home untouched (skipped if the store has none)
 // Each step checks the draft the backend saved (autosave runs 2 s after an edit).
 // Needs the local stack (backend, admin and storefront dev servers) and Chrome; uses playwright-core.
 //   npm run test:e2e
@@ -29,6 +33,13 @@ token = login.token
 const slug = `thu-e2e-${Date.now()}`
 const row = { type: 'Row', props: { id: 'Row-e2e', columns: 2, ratio: 'equal', valign: 'top', mobileColumns: 1, mobileOrder: 'normal', c1: [{ type: 'Heading', props: { id: 'Heading-left', text: 'Cột trái', size: 'large', align: 'left' } }], c2: [], c3: [], c4: [] } }
 const page = await call(`/stores/${SHOP}/pages`, { method: 'POST', body: JSON.stringify({ title: 'Thử e2e', slug, data: { root: { props: {} }, content: [row] } }) })
+const blocks = [
+  { type: 'Hero', props: { id: 'Hero-e2e', title: 'Thử', subtitle: '', buttonLabel: 'Mua', buttonLink: '', imageUrl: '', modelUrl: '', height: 'medium', align: 'center', position: 'middle', contentWidth: 'medium', overlay: '', textColor: '' } },
+  { type: 'Countdown', props: { id: 'Countdown-e2e', title: 'Hết hạn sau', text: '', endsAt: '2026-12-31 23:59', buttonLabel: '', buttonLink: '' } },
+  { type: 'Features', props: { id: 'Features-e2e', title: 'Vì sao', items: [{ icon: '✨', title: 'Một', text: '' }], columns: 3 } },
+]
+const page2 = await call(`/stores/${SHOP}/pages`, { method: 'POST', body: JSON.stringify({ title: 'Thử e2e 2', slug: `${slug}-2`, data: { root: { props: {} }, content: blocks } }) })
+const cleanup = [page.id, page2.id]
 
 const b = await chromium.launch({ executablePath: env('CHROME', '/usr/bin/google-chrome') })
 const fails = []
@@ -38,7 +49,8 @@ const col2 = (data) => (data?.content?.[0]?.props?.c2 ?? []).map((x) => x.type).
 const draft = async () => (await call(`/stores/${SHOP}/pages/${page.id}`)).draft
 try {
   const p = await b.newPage({ viewport: { width: 1440, height: 900 } })
-  p.on('dialog', (d) => d.accept())
+  let answer = '' // what a window.prompt() gets
+  p.on('dialog', (d) => d.accept(d.type() === 'prompt' ? answer : undefined))
   await p.goto(ADMIN)
   await p.evaluate(([t, s, u]) => {
     localStorage.setItem('hula.token', t); localStorage.setItem('hula.storeSlug', s); localStorage.setItem('hula.user', JSON.stringify(u))
@@ -135,12 +147,90 @@ try {
     const tips = await p.locator('.page-review ul').nth(1).locator('li').count().catch(() => 0)
     check(got, `AI feedback: answered (${tips} tips)`)
   }
+
+  // 7. the fields a plain user edits without typing code
+  await p.goto(`${ADMIN}/#/pages/${page2.id}`); await p.reload()
+  const block = (id) => f.locator(`[data-puck-component="${id}"]`).first()
+  await block('Hero-e2e').waitFor({ state: 'attached', timeout: 20000 })
+  await p.waitForTimeout(1500)
+  const prop = async (id, key) => (await draft2()).content.find((x) => x.props.id === id)?.props?.[key]
+  const draft2 = async () => (await call(`/stores/${SHOP}/pages/${page2.id}`)).draft
+  // click the block away from the "Change image" chip in its corner
+  const select = async (id) => { await block(id).click({ position: { x: 300, y: 40 } }); await p.waitForTimeout(500) }
+  await select('Hero-e2e')
+  const link = p.locator('.puck-link-field:visible').first()
+  await link.locator('select').selectOption('#/collections/all')
+  await p.waitForTimeout(3500)
+  check((await prop('Hero-e2e', 'buttonLink')) === '#/collections/all', `link picker: the draft links to ${await prop('Hero-e2e', 'buttonLink')}`)
+  await link.locator('input').fill('javascript:alert(1)')
+  check(await link.locator('.field-error').isVisible(), 'link picker: a javascript: link shows the warning')
+  await link.locator('input').fill('https://example.com')
+  check(!(await link.locator('.field-error').isVisible()), 'link picker: an https:// link clears it')
+  await p.locator('.puck-image-field:visible button', { hasText: 'Chọn…' }).first().click()
+  const grid = p.locator('dialog.quick-product[open] .image-picker-grid').last()
+  await grid.locator('button').first().click()
+  await p.waitForTimeout(3500)
+  const img = String(await prop('Hero-e2e', 'imageUrl'))
+  check(img.startsWith('https://'), `"Choose…": the sample photo is saved (${img.slice(0, 50)})`)
+  await select('Countdown-e2e')
+  await p.locator('input[type="datetime-local"]:visible').first().fill('2027-01-02T10:30')
+  await p.waitForTimeout(3500)
+  check((await prop('Countdown-e2e', 'endsAt')) === '2027-01-02 10:30', `date-time picker: saved as ${await prop('Countdown-e2e', 'endsAt')}`)
+  await select('Features-e2e')
+  // open the first list row, then its emoji grid
+  await p.locator('[class*="_ArrayFieldItem-summary"]:visible', { hasText: 'Một' }).first().click()
+  await p.locator('.puck-icon-field:visible .icon-grid button', { hasText: '⭐' }).first().click()
+  await p.waitForTimeout(3500)
+  check((await prop('Features-e2e', 'items'))?.[0]?.icon === '⭐', `emoji grid: icon saved (${(await prop('Features-e2e', 'items'))?.[0]?.icon})`)
+  // drop a FAQ on the bottom edge of the last block (frame boxes are in page coordinates): its starter text is in the admin language
+  const tileEl = p.locator('.block-tile', { hasText: 'Câu hỏi thường gặp' }).first()
+  await tileEl.scrollIntoViewIfNeeded()
+  const tile = await tileEl.boundingBox()
+  const last = await block('Features-e2e').boundingBox()
+  await p.mouse.move(tile.x + tile.width / 2, tile.y + tile.height / 2)
+  await p.mouse.down()
+  await p.mouse.move(tile.x + tile.width / 2 + 10, tile.y + tile.height / 2, { steps: 5 })
+  await p.mouse.move(last.x + last.width / 2, last.y + last.height - 10, { steps: 25 })
+  await p.waitForTimeout(300)
+  await p.mouse.up()
+  await p.waitForTimeout(3500)
+  const faq = (await draft2()).content.find((x) => x.type === 'FAQ')
+  check(faq?.props?.title === 'Câu hỏi thường gặp', `starter text: a dropped FAQ is titled "${faq?.props?.title}"`)
+
+  // 8. English: block names and the AI assistant suggestions follow the language
+  await p.evaluate(() => localStorage.setItem('hula.admin.lang', 'en'))
+  await p.reload()
+  await block('Hero-e2e').waitFor({ state: 'attached', timeout: 20000 })
+  check((await p.locator('.block-tile', { hasText: 'Hero banner' }).count()) > 0, 'English: the Blocks panel says "Hero banner"')
+  await p.locator('[class*="_NavItem_"] >> text=AI assistant').click()
+  await p.waitForTimeout(800)
+  check((await p.getByRole('button', { name: 'Add an FAQ section' }).count()) > 0, 'English: the AI assistant suggests "Add an FAQ section"')
+  await p.evaluate(() => localStorage.setItem('hula.admin.lang', 'vi'))
+
+  // 9. "Use as new page" from the Pages tab
+  const jobs = await call(`/stores/${SHOP}/ai/pages`)
+  if (!jobs.some((j) => j.status === 'SUCCEEDED')) console.log('skip "Use as new page": the store has no finished AI job')
+  else {
+    const before = await call(`/stores/${SHOP}/pages`)
+    const home = before.find((x) => x.slug === 'home')
+    answer = `Thử e2e AI ${Date.now()}`
+    await p.reload()
+    await p.getByRole('button', { name: 'Trang', exact: true }).first().click()
+    await p.locator('button:visible', { hasText: 'Tạo trang mới' }).first().click()
+    await p.waitForTimeout(3000)
+    const after = await call(`/stores/${SHOP}/pages`)
+    const made = after.find((x) => x.title === answer)
+    if (made) cleanup.push(made.id)
+    const homeNow = after.find((x) => x.slug === 'home')
+    check(!!made && made.slug !== 'home', `"Use as new page": page "${made?.slug}" made`)
+    check(JSON.stringify(homeNow?.draft ?? null) === JSON.stringify(home?.draft ?? null), '"Use as new page": the home page draft is unchanged')
+  }
 } catch (e) {
   fails.push(e.message)
   console.error(e.message)
 } finally {
   await b.close()
-  await call(`/stores/${SHOP}/pages/${page.id}`, { method: 'DELETE' })
+  for (const id of cleanup) await call(`/stores/${SHOP}/pages/${id}`, { method: 'DELETE' }).catch((e) => console.error(e.message))
 }
 if (fails.length) { console.error(`FAIL (${fails.length})`); process.exit(1) }
 console.log('OK')
