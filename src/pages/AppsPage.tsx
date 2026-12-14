@@ -39,8 +39,8 @@ export function AppsPage({ store, token, notify }: PageProps) {
                 {on ? <span className="badge success">{t('Installed')}</span> : null}
               </div>
               <small className="muted">{t('by {developer}', { developer: app.developer })}</small>
-              <p>{app.description}</p>
-              <small className="muted">{t('Blocks: {list}', { list: app.blocks.map((b) => b.name).join(', ') })}</small>
+              <p>{t(app.description)}</p>
+              <small className="muted">{t('Blocks: {list}', { list: app.blocks.map((b) => t(b.name)).join(', ') })}</small>
               <div className="actions">
                 <button
                   type="button"

@@ -16,7 +16,8 @@ export type EditOp =
 type Message = { role: 'user' | 'ai'; text: string; before?: Data; undone?: boolean }
 
 const OUTLINE_KEYS = ['title', 'heading', 'subtitle', 'text', 'collection', 'buttonLabel', 'url']
-const SUGGESTIONS = ['Thêm phần câu hỏi thường gặp', 'Thêm cảm nhận khách hàng ở cuối trang', 'Đổi tông màu xanh mát', 'Bỏ thanh thông báo']
+// sent as shown: the assistant understands English and Vietnamese
+const SUGGESTIONS = ['Add an FAQ section', 'Add customer testimonials at the end of the page', 'Switch to cool blue colours', 'Remove the announcement bar']
 
 // the page as the model reads it: block types in order and their short texts
 export function outline(data: Data) {
@@ -163,7 +164,7 @@ export function AiChatPanel({ pageId, slug, token, config }: { pageId: string; s
         {messages.length === 0 ? (
           <div className="ai-chat-empty">
             <p>{t('Tell the AI what to change on this page. It edits the page right away; you can undo.')}</p>
-            {SUGGESTIONS.map((s) => (
+            {SUGGESTIONS.map((s) => t(s)).map((s) => (
               <button key={s} type="button" className="secondary" onClick={() => void send(s)} disabled={busy}>
                 {s}
               </button>

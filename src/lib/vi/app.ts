@@ -70,6 +70,7 @@ export const app: Record<string, string> = {
   'Theme': 'Giao diện',
   'View store': 'Xem cửa hàng',
   'AI generations': 'Lượt sinh bằng AI',
+  installed: 'đã cài',
   'this store': 'cửa hàng này',
   '{live} live, {drafts} not published': '{live} đang hiển thị, {drafts} chưa xuất bản',
   '{count} active': '{count} đang bán',
