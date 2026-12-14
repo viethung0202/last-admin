@@ -8,7 +8,7 @@ import type { PageData, SectionCollection, SectionProduct } from './sections'
 
 // The page while the AI writes it: the backend stores {partial: true, content} in the job each time the model
 // finishes one more section (ai-service /generate stream), so polling the job shows the page growing block by block.
-export function AiLivePreview({ shop, token, jobId, currency, onUse }: { shop: string; token: string; jobId: string; currency: string; onUse: (job: AiJob) => void }) {
+export function AiLivePreview({ shop, token, jobId, currency, onUse, onUseNew }: { shop: string; token: string; jobId: string; currency: string; onUse: (job: AiJob) => void; onUseNew: (job: AiJob) => void }) {
   const [job, setJob] = useState<AiJob | null>(null)
   const [seconds, setSeconds] = useState(0)
   const box = useRef<HTMLDivElement>(null)
@@ -57,6 +57,9 @@ export function AiLivePreview({ shop, token, jobId, currency, onUse }: { shop: s
             <span className="badge success">{t('Done: {count} blocks', { count })}</span>
             <button type="button" onClick={() => job && onUse(job)}>
               {t('Use as home page')}
+            </button>
+            <button type="button" className="secondary" onClick={() => job && onUseNew(job)}>
+              {t('Use as new page')}
             </button>
           </>
         ) : (

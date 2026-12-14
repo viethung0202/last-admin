@@ -21,6 +21,12 @@ const KINDS: Record<string, { label: string; hint: (brief: string) => string; fr
   // a card inside Columns: rewritten only (new cards are added by dropping into a Columns block)
   Card: { label: 'Card', hint: (b) => `${b}. Có phần câu chuyện thương hiệu.`, from: ['ImageWithText', 'RichText'] },
   ImageWithText: { label: 'Image with text', hint: (b) => `${b}. Có phần câu chuyện thương hiệu.`, from: ['ImageWithText', 'RichText'] },
+  // the info blocks the model also learned (hula_ai/banks.py PHRASE); numbers / end time come from the brief
+  FAQ: { label: 'FAQ', hint: (b) => `${b}. Có phần câu hỏi thường gặp.`, from: ['FAQ'] },
+  Testimonials: { label: 'Testimonials', hint: (b) => `${b}. Có phần cảm nhận khách hàng.`, from: ['Testimonials'] },
+  Features: { label: 'Icon list', hint: (b) => `${b}. Có phần lý do nên chọn cửa hàng.`, from: ['Features'] },
+  Stats: { label: 'Numbers', hint: (b) => `${b}. Có phần số liệu nổi bật.`, from: ['Stats'] },
+  Countdown: { label: 'Countdown', hint: (b) => `${b}. Có đồng hồ đếm ngược khuyến mãi.`, from: ['Countdown'] },
 }
 
 // RichText and ImageWithText carry the same story copy under different prop names

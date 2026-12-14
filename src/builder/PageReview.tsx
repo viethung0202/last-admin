@@ -22,6 +22,9 @@ function walk(content: ComponentData[], zone: string, out: Block[] = []) {
   return out
 }
 
+const LIST_BLOCKS = new Set(['FAQ', 'Testimonials', 'Stats', 'Features', 'ProductGrid', 'CollectionList', 'LogoList', 'Gallery', 'Tabs', 'Slideshow'])
+// Puck gives list rows no id, but keep the check safe if one ever appears
+const stripIds = (v: unknown) => (Array.isArray(v) ? v.map((r) => (r && typeof r === 'object' ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'id')) : r)) : v)
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 const name = (config: Config, b: Block) => t(config.components[b.item.type]?.label ?? b.item.type)
 
@@ -42,13 +45,37 @@ export function reviewPage(data: Data, config: Config, home: boolean, seo: boole
     const fields = (config.components[b.item.type]?.fields ?? {}) as Record<string, { type?: string }>
     const texts = Object.entries(props).filter(([k, v]) => typeof v === 'string' && ['text', 'textarea'].includes(fields[k]?.type ?? ''))
     const id = String(props.id)
-    if (texts.some(([k, v]) => v && v === defaults[k] && !/link|url/i.test(k))) issues.push({ key: `sample:${id}`, weight: 8, text: t('{block}: still the sample text', { block: name(config, b) }), block: b })
+    // list blocks: a plain heading like "FAQ" / "Featured products" is fine as is; sample = the rows are untouched
+    const list = LIST_BLOCKS.has(b.item.type)
+    const sampleRows = list && Object.entries(defaults).some(([k, v]) => Array.isArray(v) && v.length && JSON.stringify(stripIds(props[k])) === JSON.stringify(v))
+    if (sampleRows || texts.some(([k, v]) => v && v === defaults[k] && !/link|url/i.test(k) && !(list && k === 'title'))) issues.push({ key: `sample:${id}`, weight: 8, text: t('{block}: still the sample text', { block: name(config, b) }), block: b })
     if (texts.some(([k, v]) => fields[k]?.type === 'textarea' && String(v).length > 600)) issues.push({ key: `long:${id}`, weight: 5, text: t('{block}: text is long, visitors may skip it', { block: name(config, b) }), block: b })
     if (['Image', 'ImageWithText'].includes(b.item.type) && !str(props.imageUrl)) issues.push({ key: `img:${id}`, weight: 8, text: t('{block}: no image yet', { block: name(config, b) }), block: b })
     else if (b.item.type === 'Image' && !str(props.alt)) issues.push({ key: `alt:${id}`, weight: 3, text: t('{block}: no alt text (blind visitors and Google)', { block: name(config, b) }), block: b })
   }
   return issues
 }
+
+// why each rule exists and where it comes from (shown under "Why?"): the weights are Hula's own, the advice is not
+type Why = { why: string; source: string; url: string }
+const NNG_HOME = 'https://www.nngroup.com/articles/top-ten-guidelines-for-homepage-usability/'
+export const WHY: Record<string, Why> = {
+  seo: { why: 'Google shows this title and description in its results; without them it guesses from the page text.', source: 'Google Search Central: title links, snippets; Lighthouse "meta description"', url: 'https://developers.google.com/search/docs/appearance/snippet' },
+  hero: { why: 'The top of the page should say in one line what the shop sells, so a first-time visitor knows they are in the right place.', source: 'NN/g: Top 10 Guidelines for Homepage Usability (#1 tagline)', url: NNG_HOME },
+  cta: { why: 'Visitors should see the main task (buying) right away, with a clear button to start it.', source: 'NN/g: Top 10 Guidelines for Homepage Usability (#4 high-priority tasks)', url: NNG_HOME },
+  products: { why: 'Showing real products on the home page tells visitors what the shop offers faster than any description.', source: 'NN/g: Top 10 Guidelines for Homepage Usability (#6 real content)', url: NNG_HOME },
+  short: { why: 'A page with one or two blocks gives visitors little reason to trust the shop or keep browsing.', source: "Hula's own rule (no outside source)", url: '' },
+  sample: { why: 'Sample text makes the shop look unfinished, which lowers visitors\' trust.', source: 'NN/g: Trustworthiness in Web Design', url: 'https://www.nngroup.com/articles/trustworthy-design/' },
+  long: { why: 'Most visitors scan a web page instead of reading word by word: long blocks get skipped.', source: 'NN/g: How Users Read on the Web', url: 'https://www.nngroup.com/articles/how-users-read-on-the-web/' },
+  img: { why: 'Real photos of the products or the shop carry information visitors look for; an empty image box looks broken.', source: 'NN/g: Photos as Web Content', url: 'https://www.nngroup.com/articles/photos-as-web-content/' },
+  alt: { why: 'Screen readers read the alt text to blind visitors, and Google uses it to understand the image.', source: 'axe / Lighthouse rule "image-alt"; Google Images SEO', url: 'https://dequeuniversity.com/rules/axe/4.10/image-alt' },
+}
+// the rules with their weights, for "How is the score worked out?"
+const RULES: Array<[string, string, number]> = [
+  ['seo', 'Google title and description', 15], ['hero', 'Hero banner at the top', 15], ['cta', 'A button to the products', 15], ['products', 'Products on the home page', 15],
+  ['short', 'At least 3 blocks', 10], ['sample', 'No sample text left (per block)', 8], ['img', 'Image blocks have an image (per block)', 8],
+  ['long', 'Long texts under 600 characters (per block)', 5], ['alt', 'Images have alt text (per block)', 3],
+]
 
 export const score = (issues: { weight: number }[]) => Math.max(0, 100 - issues.reduce((s, i) => s + i.weight, 0))
 
@@ -170,6 +197,19 @@ export function PageReviewPanel({ slug, token, pageSlug, shopName, notify }: { s
         )}
       </div>
       <IssueList issues={issues} busy={busy} run={run} />
+      {special ? null : (
+        <details className="page-review-rules">
+          <summary>{t('How is the score worked out?')}</summary>
+          <p className="muted">{t('Start at 100 and take off points for each rule the page misses. The points are Hula\'s own choice; the reason behind each rule comes from the source under "Why?".')}</p>
+          <ul>
+            {RULES.map(([key, label, weight]) => (
+              <li key={key}>
+                <span>{t(label)} <b>−{weight}</b></span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {tips ? (
         <>
           <strong className="page-review-sub">{t('AI feedback')}</strong>
@@ -185,7 +225,10 @@ function IssueList({ issues, busy, run }: { issues: Issue[]; busy: string; run: 
     <ul>
       {issues.map((issue) => (
         <li key={issue.key}>
-          <span>{issue.text}</span>
+          <span>
+            {issue.text}
+            <WhyNote rule={issue.key.split(':')[0]} weight={issue.weight} />
+          </span>
           {issue.fix ? (
             <button type="button" disabled={!!busy} onClick={() => void run(issue)}>
               {busy === issue.key ? t('Writing…') : issue.fix.label}
@@ -194,5 +237,19 @@ function IssueList({ issues, busy, run }: { issues: Issue[]; busy: string; run: 
         </li>
       ))}
     </ul>
+  )
+}
+
+function WhyNote({ rule, weight }: { rule: string; weight: number }) {
+  const why = WHY[rule]
+  if (!why) return null
+  return (
+    <details className="page-review-why">
+      <summary>{t('Why? (−{n} points)', { n: weight })}</summary>
+      <p>{t(why.why)}</p>
+      <p className="muted">
+        {t('Source')}: {why.url ? <a href={why.url} target="_blank" rel="noreferrer">{t(why.source)}</a> : t(why.source)}
+      </p>
+    </details>
   )
 }

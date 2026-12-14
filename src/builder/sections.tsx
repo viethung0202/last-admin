@@ -94,6 +94,8 @@ export type PageData = {
 // Keep in sync with NESTED_TYPES in backend/src/page/page.service.ts.
 export const NESTED_TYPES = ['Card', 'RichText', 'Banner', 'Heading', 'Button', 'Image', 'Divider', 'Spacer', 'Video'] // + app blocks, see appSections
 const COLUMN_SLOTS = ['c1', 'c2', 'c3', 'c4']
+// Sidebar's main column also takes content sections (keep in sync with backend page.service.ts SIDEBAR_MAIN_TYPES)
+export const SIDEBAR_MAIN_TYPES = [...NESTED_TYPES, 'ProductGrid', 'CollectionList', 'ImageWithText', 'FAQ', 'Testimonials', 'Gallery', 'Features', 'Stats', 'Tabs', 'Map']
 
 // Only http(s) images and same-site / http(s) / mailto links ever reach the DOM.
 // Image with text / Card: the editor's alt field (admin-only, so the AI registry stays the same), else the heading
@@ -247,13 +249,33 @@ function tiltCards(el: HTMLDivElement | null) {
 }
 
 const opts = (...values: string[]) => values.map((v) => ({ label: v[0].toUpperCase() + v.slice(1), value: v }))
+// a little formatting in long texts (Rich text, Image with text, Card, FAQ answers): **bold**, [words](link), "- " lists.
+// ponytail: just these three, a rich-text editor if shops need more. The canvas shows the marks while typing.
+const MARKS = /\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g
+const marked = (line: string): ReactNode[] => {
+  const out: ReactNode[] = []
+  let last = 0
+  for (const m of line.matchAll(MARKS)) {
+    const href = m[3] ? safeHref(m[3]) : undefined
+    out.push(line.slice(last, m.index), m[1] ? <strong key={m.index}>{m[1]}</strong> : href ? <a key={m.index} href={href} {...(/^https?:/i.test(href) ? { target: '_blank', rel: 'noreferrer' } : {})}>{m[2]}</a> : m[2])
+    last = m.index + m[0].length
+  }
+  out.push(line.slice(last))
+  return out
+}
+const BULLET = /^\s*[-•]\s+/
 const paragraphs = (text: unknown) => {
   const [v, px] = unsized(text)
   const size = (n: ReactNode) => (px ? <Sized v={n} px={px} /> : n)
   return isValidElement(v) ? <p className="sec-pre">{size(v)}</p> : str(v)
     .split(/\n\s*\n/)
     .filter((p) => p.trim())
-    .map((p, i) => <p key={i}>{size(p)}</p>)
+    .map((p, i) => {
+      const lines = p.trim().split('\n')
+      return lines.every((l) => BULLET.test(l))
+        ? <ul key={i}>{lines.map((l, j) => <li key={j}>{size(marked(l.replace(BULLET, '')))}</li>)}</ul>
+        : <p key={i}>{size(marked(p))}</p>
+    })
 }
 
 // Every block's "Style" group (Elementor/Divi "Advanced" tab): spacing, background, alignment, width,
@@ -268,6 +290,11 @@ const STYLE_OPTIONS = {
   animation: ['none', 'fade', 'slide-up', 'zoom', 'slide-left', 'slide-right', 'flip-up', 'swing', 'depth'],
   // body text in px like an office app (headings scale with it); 16 = as designed
   textSize: ['auto', '10', '11', '12', '13', '14', '15', '16', '18', '20', '22', '24', '28', '32'],
+  // the block's section title (h2); 'auto' = as the design style draws it
+  headingSize: ['auto', 'small', 'medium', 'large', 'xlarge'],
+  headingAlign: ['auto', 'left', 'center', 'right'],
+  headingCase: ['auto', 'normal', 'upper'],
+  headingDeco: ['auto', 'none', 'line', 'double', 'star'],
   // phones only (max-width 750px), on top of the above
   mobileAlign: ['auto', 'left', 'center', 'right'],
   mobileSpace: ['auto', 'none', 'small'],
@@ -276,6 +303,7 @@ const STYLE_OPTIONS = {
 const STYLE_LABELS: Record<keyof typeof STYLE_OPTIONS, string> = {
   spaceTop: 'Space above', spaceBottom: 'Space below', background: 'Background', align: 'Text alignment',
   width: 'Width', hide: 'Hide on', animation: 'Entrance animation', textSize: 'Text size',
+  headingSize: 'Title size', headingAlign: 'Title alignment', headingCase: 'Title letters', headingDeco: 'Title decoration',
   mobileAlign: 'Phone: text alignment', mobileSpace: 'Phone: space above/below', mobileText: 'Phone: text size',
 }
 export const STYLE_DEFAULTS = Object.fromEntries(Object.entries(STYLE_OPTIONS).map(([k, v]) => [k, v[0]]))
@@ -292,7 +320,7 @@ const STYLE_FIELD = {
     imageUrl: { type: 'text', label: 'Background image URL' },
   },
 } satisfies Field
-const STYLE_CLASS: Record<keyof typeof STYLE_OPTIONS, string> = { spaceTop: 'st', spaceBottom: 'sb', background: 'bg', align: 'al', width: 'w', hide: 'hide', animation: 'anim', textSize: 'tx', mobileAlign: 'mal', mobileSpace: 'msp', mobileText: 'mtx' }
+const STYLE_CLASS: Record<keyof typeof STYLE_OPTIONS, string> = { spaceTop: 'st', spaceBottom: 'sb', background: 'bg', align: 'al', width: 'w', hide: 'hide', animation: 'anim', textSize: 'tx', headingSize: 'hs', headingAlign: 'ha', headingCase: 'hc', headingDeco: 'hd', mobileAlign: 'mal', mobileSpace: 'msp', mobileText: 'mtx' }
 
 // a text size from the list -> zoom for the text elements (sections.css .tx), relative to the 16px the blocks are drawn at
 const ROOT_TEXT_SIZES = ['12', '13', '14', '15', '16', '17', '18', '20'] as const
@@ -324,18 +352,53 @@ function styled(style: unknown, node: ReactNode): ReactNode {
     </div>
   )
 }
+// Button look for every block that has a button: '' = follow the design style / palette.
+const BUTTON_FIELD = {
+  type: 'object',
+  label: 'Button style',
+  objectFields: {
+    variant: { type: 'select', label: 'Look', options: [{ label: 'Default', value: '' }, ...opts('filled', 'outline', 'text')] },
+    size: { type: 'radio', label: 'Size', options: opts('small', 'medium', 'large') },
+    shape: { type: 'select', label: 'Shape', options: [{ label: 'Default', value: '' }, ...opts('square', 'rounded', 'pill')] },
+    color: { type: 'text', label: 'Button color' },
+  },
+} satisfies Field
+const BUTTON_DEFAULTS = { variant: '', size: 'medium', shape: '', color: '' }
+// display:contents wrapper: classes + variables reach the buttons inside without changing the layout
+function buttonStyled(b: unknown, node: ReactNode): ReactNode {
+  const v = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>
+  const classes = [
+    ['filled', 'outline', 'text'].includes(v.variant as string) ? `bv-${v.variant}` : '',
+    ['small', 'large'].includes(v.size as string) ? `bz-${v.size}` : '',
+  ].filter(Boolean)
+  const css: Record<string, string> = {}
+  const c = hex(v.color)
+  if (c) Object.assign(css, { '--sec-btn': c, '--sec-light-btn': c, '--sec-btn-text': isLight(c) ? '#121212' : '#fff', '--sec-light-btn-text': isLight(c) ? '#121212' : '#fff' })
+  if (BUTTON_SHAPES[v.shape as string]) css['--sec-btn-radius'] = BUTTON_SHAPES[v.shape as string]
+  if (!classes.length && !Object.keys(css).length) return node
+  return <div className={`sec-bs ${classes.join(' ')}`} style={css as CSSProperties}>{node}</div>
+}
+const hasButton = (d: SectionDef) => 'buttonLabel' in d.fields || Object.values(d.fields).some((f) => f.type === 'array' && 'buttonLabel' in (f.arrayFields ?? {}))
 const withStyle = (defs: Record<string, SectionDef>): Record<string, SectionDef> =>
   Object.fromEntries(
-    Object.entries(defs).map(([type, d]) => [
-      type,
-      { ...d, fields: { ...d.fields, style: STYLE_FIELD }, defaultProps: { ...d.defaultProps, style: STYLE_DEFAULTS }, render: (p) => styled(p.style, d.render(withFontSizes(p))) },
-    ]),
+    Object.entries(defs).map(([type, d]) => {
+      const btn = hasButton(d)
+      return [
+        type,
+        {
+          ...d,
+          fields: { ...d.fields, ...(btn ? { button: BUTTON_FIELD } : {}), style: STYLE_FIELD },
+          defaultProps: { ...d.defaultProps, ...(btn ? { button: BUTTON_DEFAULTS } : {}), style: STYLE_DEFAULTS },
+          render: (p) => styled(p.style, btn ? buttonStyled(p.button, d.render(withFontSizes(p))) : d.render(withFontSizes(p))),
+        },
+      ]
+    }),
   )
 
-function Button({ label, href, light }: { label?: ReactNode; href?: unknown; light?: boolean }) {
+function Button({ label, href, light, second }: { label?: ReactNode; href?: unknown; light?: boolean; second?: boolean }) {
   const safe = safeHref(href)
   return label && safe ? (
-    <a className={light ? 'sec-btn light' : 'sec-btn'} href={safe}>
+    <a className={`sec-btn${light ? ' light' : ''}${second ? ' second' : ''}`} href={safe}>
       {label}
     </a>
   ) : null
@@ -420,7 +483,7 @@ function SimpleCard({ product, money }: { product: SectionProduct; money: Sectio
     <a className="sec-card" href={`#/products/${product.id}`}>
       <div className="sec-card-media">{image ? <Img src={safeSrc(image.url)} alt={image.alt ?? product.name} sizes={CARD_SIZES} /> : null}</div>
       <strong>{product.name}</strong>
-      <span>{Number.isFinite(price) ? money(price) : ''}</span>
+      <span className="sec-price">{Number.isFinite(price) ? money(price) : ''}</span>
     </a>
   )
 }
@@ -491,6 +554,9 @@ function Compare({ before, after, beforeLabel, afterLabel, children }: { before?
 // number that counts up once it scrolls into view
 function CountUp({ value }: { value: number }) {
   const [shown, setShown] = useState(value)
+  // 4.9 stays 4.9 (ratings): count up in steps of the value's own decimals, at most 2
+  const decimals = Math.min(2, (String(value).split('.')[1] ?? '').length)
+  const scale = 10 ** decimals
   const ref = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     const el = ref.current
@@ -504,7 +570,7 @@ function CountUp({ value }: { value: number }) {
       const start = win.performance.now()
       const step = (now: number) => {
         const k = Math.min(1, (now - start) / 1400)
-        setShown(Math.round(value * (1 - (1 - k) ** 3)))
+        setShown(Math.round(value * (1 - (1 - k) ** 3) * scale) / scale)
         if (k < 1) frame = win.requestAnimationFrame(step)
       }
       frame = win.requestAnimationFrame(step)
@@ -515,11 +581,28 @@ function CountUp({ value }: { value: number }) {
       win.cancelAnimationFrame(frame)
     }
   }, [value])
-  return <span ref={ref}>{shown.toLocaleString('vi-VN')}</span>
+  return <span ref={ref}>{shown.toLocaleString('vi-VN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}</span>
 }
 
 // Product search: goes to the storefront's #/search/<words> (filtered client-side there). Uses the frame's own window,
 // so in the editor canvas it only changes the preview's hash.
+// Header menu: a normal row on desktop; on phones (sections.css max-width 750px) a ☰ button opens it as a side drawer
+export function NavDrawer({ label, closeLabel, children }: { label: string; closeLabel: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" className="sec-burger" aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+      </button>
+      <nav className={`sec-drawer${open ? ' open' : ''}`} aria-label={label} onClick={(e) => (e.target as Element).closest('a') && setOpen(false)}>
+        <button type="button" className="sec-drawer-close" aria-label={closeLabel} onClick={() => setOpen(false)}>✕</button>
+        {children}
+      </nav>
+      {open ? <div className="sec-drawer-backdrop" onClick={() => setOpen(false)} /> : null}
+    </>
+  )
+}
+
 export function SearchBox({ placeholder, className }: { placeholder: string; className?: string }) {
   return (
     <form
@@ -615,10 +698,16 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         subtitle: { type: 'textarea', label: 'Text' },
         buttonLabel: { type: 'text', label: 'Button label' },
         buttonLink: { type: 'text', label: 'Button link (#/collections/all)' },
+        button2Label: { type: 'text', label: 'Second button label' },
+        button2Link: { type: 'text', label: 'Second button link' },
         imageUrl: { type: 'text', label: 'Background image URL' },
         modelUrl: { type: 'text', label: '3D background (.glb link or Spline link)' },
         height: { type: 'radio', label: 'Height', options: opts('small', 'medium', 'large') },
-        align: { type: 'radio', label: 'Alignment', options: opts('left', 'center') },
+        align: { type: 'radio', label: 'Alignment', options: opts('left', 'center', 'right') },
+        position: { type: 'radio', label: 'Vertical position', options: opts('top', 'middle', 'bottom') },
+        contentWidth: { type: 'radio', label: 'Text width', options: opts('narrow', 'medium', 'wide') },
+        overlay: { type: 'select', label: 'Image darkening', options: [{ label: 'Default', value: '' }, ...opts('none', 'light', 'medium', 'strong')] },
+        textColor: { type: 'text', label: 'Text color' },
       },
       defaultProps: {
         title: 'Welcome to our store',
@@ -629,15 +718,23 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         modelUrl: '',
         height: 'medium',
         align: 'center',
+        position: 'middle',
+        contentWidth: 'medium',
+        overlay: '',
+        textColor: '',
       },
       render: (p) => {
         const img = safeSrc(p.imageUrl)
+        const shade = HERO_OVERLAY[p.overlay as string]
+        const look: Record<string, string> = {}
+        if (shade !== undefined) look['--sec-overlay'] = `rgba(0,0,0,${shade})`
+        if (hex(p.textColor)) look.color = hex(p.textColor)!
         const model = modelSrc(p.modelUrl)
         const scene = model ? undefined : splineSrc(p.modelUrl)
         return (
           <section
-            className={`sec-hero h-${p.height} a-${p.align}${img ? ' has-image' : ''}${model || scene ? ' has-3d' : ''}`}
-            style={img ? { backgroundImage: `linear-gradient(var(--sec-overlay),var(--sec-overlay)), url("${cdn(img, screenWidth())}")` } : undefined}
+            className={`sec-hero h-${p.height} a-${p.align} v-${p.position ?? 'middle'} cw-${p.contentWidth ?? 'medium'}${img ? ' has-image' : ''}${model || scene ? ' has-3d' : ''}`}
+            style={{ ...look, ...(img ? { backgroundImage: `linear-gradient(var(--sec-overlay),var(--sec-overlay)), url("${cdn(img, screenWidth())}")` } : {}) } as CSSProperties}
           >
             {model || scene ? (
               <div className="sec-hero-3d">
@@ -648,7 +745,12 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
             <div>
               <h1>{p.title}</h1>
               {p.subtitle ? <p>{p.subtitle}</p> : null}
-              <Button label={p.buttonLabel} href={p.buttonLink} light={Boolean(img)} />
+              {p.buttonLabel || p.button2Label ? (
+                <div className="sec-btns">
+                  <Button label={p.buttonLabel} href={p.buttonLink} light={Boolean(img)} />
+                  <Button label={p.button2Label} href={p.button2Link} light={Boolean(img)} second />
+                </div>
+              ) : null}
             </div>
             {imageTool(p.id)}
           </section>
@@ -713,8 +815,13 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         limit: { type: 'number', label: 'Products to show', min: 1, max: 24 },
         columns: { type: 'radio', label: 'Columns', options: [2, 3, 4].map((n) => ({ label: String(n), value: n })) },
         layout: { type: 'radio', label: 'Layout', options: [{ label: 'Grid', value: 'grid' }, { label: 'Scroll sideways', value: 'scroll' }] },
+        cardStyle: { type: 'select', label: 'Card style', options: opts('plain', 'bordered', 'shadow', 'centered') },
+        imageRatio: { type: 'select', label: 'Image shape', options: opts('square', 'portrait', 'landscape', 'tall') },
+        showPrice: { type: 'radio', label: 'Show price', options: opts('on', 'off') },
+        cardButton: { type: 'text', label: 'Button on each card (empty = none)' },
+        buttonLabel: { type: 'text', label: '"View all" link text (empty = none)' },
       },
-      defaultProps: { title: 'Featured products', collection: 'all', limit: 8, columns: 4, layout: 'grid' },
+      defaultProps: { title: 'Featured products', collection: 'all', limit: 8, columns: 4, layout: 'grid', cardStyle: 'plain', imageRatio: 'square', showPrice: 'on', cardButton: '', buttonLabel: '' },
       render: (p) => {
         const list = ctx.products
           .filter((x) => p.collection === 'all' || x.collections.some((c) => c.collection.slug === p.collection))
@@ -725,10 +832,27 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
           <section className="sec-block">
             {p.title ? <h2>{p.title}</h2> : null}
             {list.length === 0 ? <p className="sec-muted">{(ctx.t ?? String)('No products in this collection yet.')}</p> : null}
-            <div className={`sec-grid cols-${p.columns}${p.layout === 'scroll' ? ' layout-scroll' : ''}`} style={{ '--cols': Number(p.columns) || 4 } as CSSProperties}>
-              {list.map(card)}
+            <div
+              className={`sec-grid cols-${p.columns}${p.layout === 'scroll' ? ' layout-scroll' : ''} cs-${p.cardStyle ?? 'plain'} ir-${p.imageRatio ?? 'square'}${p.showPrice === 'off' ? ' no-price' : ''}`}
+              style={{ '--cols': Number(p.columns) || 4 } as CSSProperties}
+            >
+              {list.map((x) =>
+                p.cardButton ? (
+                  <div key={x.id} className="sec-pcard">
+                    {card(x)}
+                    <a className="sec-btn" href={`#/products/${x.id}`}>{txt(p.cardButton)}</a>
+                  </div>
+                ) : (
+                  card(x)
+                ),
+              )}
               {ctx.productTools?.(undefined, String(p.collection))}
             </div>
+            {p.buttonLabel ? (
+              <div className="sec-more">
+                <Button label={txt(p.buttonLabel)} href={`#/collections/${encodeURIComponent(String(p.collection || 'all'))}`} />
+              </div>
+            ) : null}
           </section>
         )
       },
@@ -931,6 +1055,43 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
               const Col = p[key]
               return Col ? <Col key={key} className="sec-col" /> : null
             })}
+          </section>
+        )
+      },
+    },
+
+    // Main column + a narrower side column (menu, filters, contact box...), optionally sticky while scrolling
+    Sidebar: {
+      label: 'Sidebar layout',
+      fields: {
+        sidePosition: { type: 'radio', label: 'Sidebar side', options: opts('left', 'right') },
+        sideWidth: { type: 'radio', label: 'Sidebar width', options: opts('narrow', 'medium', 'wide') },
+        sticky: { type: 'radio', label: 'Sidebar stays in view when scrolling', options: opts('on', 'off') },
+        sideBox: { type: 'radio', label: 'Sidebar background', options: opts('none', 'surface', 'border') },
+        mobileOrder: { type: 'radio', label: 'Phone: sidebar', options: [{ label: 'After the content', value: 'after' }, { label: 'Before the content', value: 'before' }] },
+        main: { type: 'slot', label: 'Main content', allow: [...SIDEBAR_MAIN_TYPES, ...Object.keys(apps)] },
+        side: { type: 'slot', label: 'Sidebar', allow: [...NESTED_TYPES, ...Object.keys(apps)] },
+      },
+      defaultProps: {
+        sidePosition: 'left',
+        sideWidth: 'medium',
+        sticky: 'on',
+        sideBox: 'surface',
+        mobileOrder: 'after',
+        side: [
+          { type: 'Heading', props: { text: 'About us', size: 'small', align: 'left' } },
+          { type: 'RichText', props: { heading: '', text: 'A few lines about the shop, opening hours or a promo.', align: 'left' } },
+          { type: 'Button', props: { buttonLabel: 'Shop all', buttonLink: '#/collections/all', variant: 'solid', align: 'left' } },
+        ],
+        main: [{ type: 'ProductGrid', props: { title: 'Featured products', collection: 'all', limit: 6, columns: 3, layout: 'grid' } }],
+      },
+      render: (p) => {
+        const Main = p.main
+        const Side = p.side
+        return (
+          <section className={`sec-sidebar s-${p.sidePosition} sw-${p.sideWidth}${p.sticky === 'off' ? '' : ' sticky'} sb-${p.sideBox} m-${p.mobileOrder}`}>
+            {Main ? <Main className="sec-col sec-sidebar-main" /> : null}
+            {Side ? <Side className="sec-col sec-sidebar-side" /> : null}
           </section>
         )
       },
@@ -1445,7 +1606,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
         items: {
           type: 'array',
           label: 'Numbers',
-          arrayFields: { value: { type: 'number', label: 'Number' }, suffix: { type: 'text', label: 'After the number (+, %, k)' }, label: { type: 'text', label: 'Label' } },
+          arrayFields: { value: { type: 'number', label: 'Number', step: 0.1 } as Field, suffix: { type: 'text', label: 'After the number (+, %, k)' }, label: { type: 'text', label: 'Label' } },
           defaultItemProps: { value: 100, suffix: '+', label: 'Happy customers' },
           getItemSummary: (item) => `${item?.value ?? ''}${str(item?.suffix)} ${str(item?.label)}`,
         },
@@ -1465,7 +1626,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
             {items(p.items, 6).map((it, i) => (
               <div key={i}>
                 <strong>
-                  <CountUp value={Math.max(0, Math.round(Number(it.value) || 0))} />
+                  <CountUp value={Math.max(0, Math.round((Number(it.value) || 0) * 100) / 100)} />
                   {str(it.suffix)}
                 </strong>
                 <span>{txt(it.label)}</span>
@@ -1577,13 +1738,13 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
             <a className="sec-site-logo" href="#/">
               {logo ? <Img src={logo} alt={ctx.store?.name ?? ''} sizes="200px" eager /> : (ctx.store?.name ?? ctx.shop)}
             </a>
-            <nav>
+            <NavDrawer label={tr('Main menu')} closeLabel={tr('Close')}>
               {links.map((l, i) => (
                 <a key={i} href={l.href} className={l.href === here ? 'active' : undefined}>
                   {l.label}
                 </a>
               ))}
-            </nav>
+            </NavDrawer>
             {p.search === 'on' ? <SearchBox placeholder={tr('Search products')} /> : null}
           </header>
         )
@@ -1715,10 +1876,37 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
 // Page-wide look (root props): colour palette + font, as CSS variables in sections.css.
 // The AI service picks them from the brief (ai/service/backends.py page_style); keep the names in sync.
 export const PALETTES = ['default', 'floral', 'warm', 'luxury', 'cool', 'youthful', 'bold']
+// Industry -> suggested look for a new page (PagesPage). Pairs follow ui-ux-pro-max products.csv (MIT) where it has the
+// industry (luxury -> elegant, kids -> playful, wellness/eco -> organic, editorial for books); the rest are our picks.
+// Keep in sync with ai/service/backends.py INDUSTRY_LOOK.
+export const INDUSTRY_LOOKS: Record<string, { label: string; designStyle: string; palette: string; font: string }> = {
+  cafe: { label: 'Coffee, tea, bakery', designStyle: 'rustic', palette: 'warm', font: 'serif' },
+  food: { label: 'Clean food, organic', designStyle: 'organic', palette: 'warm', font: 'serif' },
+  flowers: { label: 'Flowers, gifts', designStyle: 'organic', palette: 'floral', font: 'serif' },
+  beauty: { label: 'Cosmetics, spa', designStyle: 'elegant', palette: 'floral', font: 'serif' },
+  jewelry: { label: 'Jewelry, watches, luxury', designStyle: 'elegant', palette: 'luxury', font: 'serif' },
+  fashion: { label: 'Fashion', designStyle: 'bold', palette: 'default', font: 'sans' },
+  streetwear: { label: 'Streetwear, Gen Z', designStyle: 'brutal', palette: 'bold', font: 'display' },
+  sport: { label: 'Sports, outdoor', designStyle: 'bold', palette: 'bold', font: 'display' },
+  kids: { label: 'Toys, mother and baby', designStyle: 'playful', palette: 'youthful', font: 'display' },
+  books: { label: 'Books, stationery', designStyle: 'editorial', palette: 'default', font: 'serif' },
+  tech: { label: 'Phones, electronics', designStyle: 'minimal', palette: 'cool', font: 'sans' },
+  home: { label: 'Furniture, decor', designStyle: 'minimal', palette: 'default', font: 'sans' },
+  handmade: { label: 'Handmade, crafts', designStyle: 'rustic', palette: 'warm', font: 'serif' },
+  local: { label: 'Local specialties, traditional', designStyle: 'classic', palette: 'warm', font: 'serif' },
+}
 export const FONTS = ['sans', 'serif', 'display']
+// Design style (Webflow/Squarespace "style kits"): one choice sets fonts, corners, button look, spacing and heading
+// ornaments, independently of the colour palette (sections.css .ds-*). The Google font fields, Corners and
+// Button shape still override it. 'modern' = the plain look. The AI picks one from the brief (backends.py page_style).
+// The extra four follow ui-ux-pro-max (MIT) styles.csv: Neubrutalism, Editorial Grid / Magazine, Organic Biophilic, Exaggerated Minimalism.
+export const DESIGN_STYLES = ['modern', 'minimal', 'elegant', 'rustic', 'playful', 'classic', 'brutal', 'editorial', 'organic', 'bold']
+const STYLE_FONTS: Record<string, string[]> = { minimal: ['Inter'], elegant: ['Playfair Display'], playful: ['Quicksand', 'Nunito'], classic: ['Merriweather'], brutal: ['Space Grotesk'], editorial: ['Newsreader'], organic: ['Fraunces'] }
+export const styleClass = (s: unknown) => (DESIGN_STYLES.includes(s as string) && s !== 'modern' ? ` ds-${s}` : '')
 // Brand overrides on top of the palette (Webflow/Framer style variables): any colour, a Google font pair,
 // corner radius and button shape. Empty = keep the palette's own. Only hex colours and listed fonts reach the CSS.
-export const GOOGLE_FONTS = ['Be Vietnam Pro', 'Inter', 'Roboto', 'Montserrat', 'Nunito', 'Quicksand', 'Lexend', 'Oswald', 'Playfair Display', 'Lora', 'Merriweather', 'Noto Serif', 'Dancing Script']
+export const GOOGLE_FONTS = ['Be Vietnam Pro', 'Inter', 'Roboto', 'Montserrat', 'Nunito', 'Quicksand', 'Lexend', 'Oswald', 'Playfair Display', 'Lora', 'Merriweather', 'Noto Serif', 'Dancing Script', 'Space Grotesk', 'Newsreader', 'Fraunces']
+const HERO_OVERLAY: Record<string, number> = { none: 0, light: 0.2, medium: 0.45, strong: 0.7 }
 const RADII: Record<string, string> = { none: '0px', small: '6px', medium: '12px', large: '24px' }
 const BUTTON_SHAPES: Record<string, string> = { square: '0px', rounded: '8px', pill: '999px' }
 const hex = (v: unknown) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined)
@@ -1761,6 +1949,7 @@ const choice = (label: string, values: string[]) => ({ type: 'select', label, op
 
 export const pageRoot = {
   fields: {
+    designStyle: { type: 'select', label: 'Design style', options: opts(...DESIGN_STYLES) },
     palette: { type: 'select', label: 'Color palette', options: opts(...PALETTES) },
     font: { type: 'radio', label: 'Font', options: opts(...FONTS) },
     brandColor: colorOpt('Brand color (buttons, accents)'),
@@ -1779,15 +1968,15 @@ export const pageRoot = {
     seoDescription: { type: 'textarea', label: 'SEO description (about 160 characters)' },
     ogImage: { type: 'text', label: 'Share image URL (Facebook, Zalo)' },
   } satisfies Record<string, Field>,
-  defaultProps: { palette: 'default', font: 'sans', brandColor: '', bgColor: '', textColor: '', bgImage: '', bgOverlay: 'medium', headingFont: '', bodyFont: '', radius: '', buttonShape: '', textSize: '16', effects: 'off', seoTitle: '', seoDescription: '', ogImage: '' },
-  render: ({ children, palette, font, effects, textSize, ...look }: Look & { children?: ReactNode; palette?: unknown; font?: unknown; effects?: unknown; textSize?: unknown }) => (
+  defaultProps: { designStyle: 'modern', palette: 'default', font: 'sans', brandColor: '', bgColor: '', textColor: '', bgImage: '', bgOverlay: 'medium', headingFont: '', bodyFont: '', radius: '', buttonShape: '', textSize: '16', effects: 'off', seoTitle: '', seoDescription: '', ogImage: '' },
+  render: ({ children, palette, font, effects, textSize, designStyle, ...look }: Look & { children?: ReactNode; palette?: unknown; font?: unknown; effects?: unknown; textSize?: unknown; designStyle?: unknown }) => (
     // tiltCards always listens: Image blocks can tilt on their own; other cards only move under .fx-3d (CSS)
     <div
-      className={`sec-page${effects === 'on' ? ' fx-3d' : ''}${textZoom(textSize, ROOT_TEXT_SIZES, '16') ? ' tx' : ''}${safeSrc(look.bgImage) ? ' has-bg-image' : ''} ${lookClass(palette, font)}`}
+      className={`sec-page${effects === 'on' ? ' fx-3d' : ''}${textZoom(textSize, ROOT_TEXT_SIZES, '16') ? ' tx' : ''}${safeSrc(look.bgImage) ? ' has-bg-image' : ''} ${lookClass(palette, font)}${styleClass(designStyle)}`}
       style={textZoom(textSize, ROOT_TEXT_SIZES, '16') ? ({ ...lookStyle(look), '--sec-tx': textZoom(textSize, ROOT_TEXT_SIZES, '16') } as CSSProperties) : lookStyle(look)}
       ref={tiltCards}
     >
-      <FontLinks fonts={[look.headingFont, look.bodyFont]} />
+      <FontLinks fonts={[look.headingFont, look.bodyFont, ...(STYLE_FONTS[designStyle as string] ?? [])]} />
       {children}
     </div>
   ),
@@ -1841,7 +2030,7 @@ function renderSection(section: SectionData, sections: Record<string, SectionDef
 
 // The page's look (palette, fonts, colours, background) when it changes any of them from the defaults, else undefined.
 // The storefront passes it to the shared header/footer so they match the page being viewed.
-const LOOK_KEYS = ['palette', 'font', 'brandColor', 'bgColor', 'textColor', 'bgImage', 'bgOverlay', 'headingFont', 'bodyFont', 'radius', 'buttonShape', 'textSize'] as const
+const LOOK_KEYS = ['designStyle', 'palette', 'font', 'brandColor', 'bgColor', 'textColor', 'bgImage', 'bgOverlay', 'headingFont', 'bodyFont', 'radius', 'buttonShape', 'textSize'] as const
 export function pageLook(data: PageData | undefined): Record<string, unknown> | undefined {
   const p = data?.root?.props ?? {}
   const look = Object.fromEntries(LOOK_KEYS.map((k) => [k, p[k] ?? pageRoot.defaultProps[k]]))

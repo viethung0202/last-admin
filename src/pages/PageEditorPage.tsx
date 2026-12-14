@@ -3,7 +3,7 @@ import { AppWindow, Award, Box, Boxes, ChartColumn, CircleHelp, Columns3, Databa
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType, ReactNode } from "react"
 import { blocksPlugin, createUsePuck, FieldLabel, outlinePlugin, Puck } from '@puckeditor/core'
-import { ExternalLink, Gauge, LayoutGrid, LayoutTemplate, ListTree, Save, Sparkles } from 'lucide-react'
+import { ExternalLink, Gauge, Palette, LayoutGrid, LayoutTemplate, ListTree, Save, Sparkles } from 'lucide-react'
 import type { Config, Data, Overrides } from '@puckeditor/core'
 import '@puckeditor/core/puck.css'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
@@ -43,7 +43,9 @@ const VIEWPORTS = [
 
 // sections.tsx is shared byte-for-byte with the storefront, so its English labels are translated here
 type FieldMap = ReturnType<typeof createSections>[string]['fields']
-type Upload = { slug: string; token: string; notify: (message: string) => void }
+type LinkOption = { group: string; label: string; value: string }
+// pick: opens the image dialog (product + sample photos); links: the pages / collections / products a link field offers
+type Upload = { slug: string; token: string; notify: (message: string) => void; pick?: (target: ImageTarget) => void; links?: LinkOption[] }
 
 // image URL fields get an "Upload" button (only inside a store: uploads go to that store's folder)
 function imageField(label: string, up: Upload) {
@@ -55,6 +57,11 @@ function imageField(label: string, up: Upload) {
         <div className="inline-form puck-image-field">
           <input value={value ?? ''} readOnly={readOnly} onChange={(e) => onChange(e.target.value)} placeholder="https://..." />
           <UploadButton slug={up.slug} token={up.token} onUploaded={onChange} onError={up.notify} />
+          {up.pick && !readOnly ? (
+            <button type="button" className="secondary" onClick={() => up.pick?.({ current: value ?? '', apply: onChange })}>
+              {t('Choose…')}
+            </button>
+          ) : null}
         </div>
       </FieldLabel>
     ),
@@ -78,6 +85,66 @@ function colorField(label: string) {
   }
 }
 
+// links: pick a page / collection / product (shoppers' URLs like #/collections/ca-phe), or paste any https:// link
+const LINK_OK = /^(#\/|\/(?!\/)|https?:\/\/|mailto:)/i // = sections.tsx safeHref
+function linkField(label: string, links: LinkOption[]) {
+  const groups = [...new Set(links.map((l) => l.group))]
+  return {
+    type: 'custom',
+    label,
+    render: ({ value, onChange, readOnly }: { value?: string; onChange: (v: string) => void; readOnly?: boolean }) => (
+      <FieldLabel label={label}>
+        <div className="puck-link-field">
+          <select value={links.some((l) => l.value === value) ? value : ''} disabled={readOnly} onChange={(e) => e.target.value && onChange(e.target.value)}>
+            <option value="">{value && !links.some((l) => l.value === value) ? t('Other link (below)') : t('Choose a page…')}</option>
+            {groups.map((g) => (
+              <optgroup key={g} label={g}>
+                {links.filter((l) => l.group === g).map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+              </optgroup>
+            ))}
+          </select>
+          <input value={value ?? ''} readOnly={readOnly} onChange={(e) => onChange(e.target.value.trim())} placeholder={t('or paste a link: https://…')} />
+          {value && !LINK_OK.test(value) ? <small className="field-error">{t('This link will not work: start it with https:// or pick a page above')}</small> : null}
+        </div>
+      </FieldLabel>
+    ),
+  }
+}
+
+// "2026-12-31 23:59" in the page data (what sections.tsx parses), the browser's date-time picker in the panel
+function dateTimeField(label: string) {
+  return {
+    type: 'custom',
+    label,
+    render: ({ value, onChange, readOnly }: { value?: string; onChange: (v: string) => void; readOnly?: boolean }) => (
+      <FieldLabel label={label}>
+        <input className="puck-field-input" type="datetime-local" value={(value ?? '').trim().replace(' ', 'T').slice(0, 16)} readOnly={readOnly} onChange={(e) => onChange(e.target.value.replace('T', ' '))} />
+      </FieldLabel>
+    ),
+  }
+}
+
+// emoji icons are hard to type on a computer: a grid of common ones, the box still takes any emoji
+const ICONS = ['✨', '🚚', '📦', '↩️', '💳', '🔒', '🛡️', '🎁', '⭐', '🏆', '💯', '👍', '❤️', '💬', '📞', '🕒', '🌿', '🌱', '♻️', '☕', '🍰', '🥗', '🌸', '💎', '👕', '👟', '📚', '📱', '🏠', '🧸', '💪', '🇻🇳']
+function iconField(label: string) {
+  return {
+    type: 'custom',
+    label,
+    render: ({ value, onChange, readOnly }: { value?: string; onChange: (v: string) => void; readOnly?: boolean }) => (
+      <FieldLabel label={label}>
+        <div className="puck-icon-field">
+          <input value={value ?? ''} readOnly={readOnly} onChange={(e) => onChange(e.target.value)} maxLength={4} />
+          <div className="icon-grid">
+            {ICONS.map((i) => (
+              <button key={i} type="button" className={i === value ? 'selected' : ''} disabled={readOnly} onClick={() => onChange(i)}>{i}</button>
+            ))}
+          </div>
+        </div>
+      </FieldLabel>
+    ),
+  }
+}
+
 // Texts typed straight on the canvas (Shopify / Wix / Framer): sections render these through txt() / paragraphs(),
 // which take Puck's inline-edit element. Links, URLs, dates, icons and menu labels (filtered as strings) stay in the panel.
 const INLINE = new Set(['title', 'heading', 'subtitle', 'buttonLabel', 'text', 'about', 'caption'])
@@ -87,6 +154,16 @@ const INLINE_ROW = new Set(['title', 'text', 'question', 'answer', 'quote', 'nam
 const inline = (key: string, type: string, row: string | false) =>
   (type === 'text' || type === 'textarea') && (row ? INLINE_ROW.has(key) || (row === 'items' && key === 'label') : INLINE.has(key))
 
+// starter content of a dropped block (sections.tsx is English, shared with the storefront): its display texts in the
+// admin language; layout values ('large', 'left'...) are left alone
+const TEXT_KEYS = new Set([...INLINE, ...INLINE_ROW, 'button2Label', 'label'])
+function trDefaults<T>(v: T, key = ''): T {
+  if (typeof v === 'string') return (TEXT_KEYS.has(key) && v ? t(v) : v) as T
+  if (Array.isArray(v)) return v.map((x) => trDefaults(x, key)) as T
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, trDefaults(x, k)])) as T
+  return v
+}
+
 // row = fields of a list item; style = the Style group (no canvas text there)
 function translateFields(fields: FieldMap, up?: Upload, nested: false | 'style' | { row: string } = false): FieldMap {
   return Object.fromEntries(
@@ -94,10 +171,16 @@ function translateFields(fields: FieldMap, up?: Upload, nested: false | 'style' 
       key,
       up && /^(imageUrl|beforeUrl|afterUrl|ogImage|bgImage)$/.test(key)
         ? imageField(t(f.label), up)
-        : /^(brandColor|bgColor|textColor)$/.test(key)
+        : /^(brandColor|bgColor|textColor|color)$/.test(key)
           ? colorField(t(f.label))
+        : up?.links && /^(buttonLink|button2Link|link)$/.test(key) && f.type === 'text'
+          ? linkField(t(f.label), up.links)
+        : key === 'endsAt'
+          ? dateTimeField(t(f.label))
+        : key === 'icon' && typeof nested === 'object'
+          ? iconField(t(f.label))
         : f.type === 'array'
-          ? { ...f, label: t(f.label), arrayFields: translateFields(f.arrayFields as FieldMap, up, { row: key }), getItemSummary: (item: unknown, i?: number) => t(f.getItemSummary?.(item, i) ?? '') }
+          ? { ...f, label: t(f.label), defaultItemProps: trDefaults(f.defaultItemProps), arrayFields: translateFields(f.arrayFields as FieldMap, up, { row: key }), getItemSummary: (item: unknown, i?: number) => t(f.getItemSummary?.(item, i) ?? '') }
           : f.type === 'object'
             ? { ...f, label: t(f.label), objectFields: translateFields(f.objectFields as FieldMap, up, 'style') }
           : 'options' in f
@@ -108,6 +191,23 @@ function translateFields(fields: FieldMap, up?: Upload, nested: false | 'style' 
 }
 
 const usePuck = createUsePuck()
+
+// the long texts that sections.tsx paragraphs() formats: say how, under the box
+const MARKED: Record<string, RegExp> = { RichText: /^text$/, ImageWithText: /^text$/, Card: /^text$/, FAQ: /answer$/ }
+function MarksHint({ name }: { name: string }) {
+  const type = usePuck((s) => s.selectedItem?.type)
+  return type && MARKED[type]?.test(name) ? <small className="field-hint">{t('**bold**, [words](link), a line starting with "- " = list')}</small> : null
+}
+
+// the page's own settings (style, palette, fonts, SEO) only show when no block is selected: one click gets there
+function PageLookButton() {
+  const dispatch = usePuck((s) => s.dispatch)
+  return (
+    <button type="button" className="secondary icon-btn" title={t('Page look: style, colours, fonts, SEO')} aria-label={t('Page look')} onClick={() => dispatch({ type: 'setUi', ui: { itemSelector: null, rightSideBarVisible: true } })}>
+      <Palette size={17} aria-hidden />
+    </button>
+  )
+}
 
 // the canvas texts get data-field=<prop>, so a right-click there knows which field to size (builder/TextMenu.tsx)
 const markInline = (p: Record<string, unknown>) =>
@@ -196,7 +296,7 @@ const BLOCK_ICONS: Record<string, LucideIcon> = { Row: Columns3, Heading: Headin
 
 // left "Blocks" list in groups (Elementor-style); app blocks fall into Puck's "Other"
 const CATEGORIES: Record<string, { title: string; components: string[] }> = {
-  basics: { title: 'Basics', components: ['Row', 'Heading', 'Button', 'Image', 'Divider', 'Hero', 'ImageWithText', 'RichText', 'Banner', 'Columns', 'Card', 'Gallery', 'Video', 'Map', 'Synced', 'Spacer'] },
+  basics: { title: 'Basics', components: ['Row', 'Sidebar', 'Heading', 'Button', 'Image', 'Divider', 'Hero', 'ImageWithText', 'RichText', 'Banner', 'Columns', 'Card', 'Gallery', 'Video', 'Map', 'Synced', 'Spacer'] },
   products: { title: 'Products', components: ['ProductGrid', 'CollectionList', 'Lookbook', 'ProductMain', 'CollectionMain', 'ProductMetafields', 'CollectionMetafields', 'Metaobjects'] },
   interactive: { title: 'Interactive', components: ['Slideshow', 'Tabs', 'FAQ', 'BeforeAfter', 'Stats', 'Countdown', 'Features', 'Testimonials', 'LogoList'] },
   threeD: { title: '3D', components: ['Model3D', 'Spline3D'] },
@@ -222,7 +322,7 @@ function builderConfig(ctx: Parameters<typeof createSections>[0], accent?: strin
     components: Object.fromEntries(
       Object.entries(sections).map(([type, s]) => [
         type,
-        { label: t(s.label), fields: { ...withAlt(type, { ...translateFields(s.fields, up), ...extra[type] }), fontSizes: FONT_SIZES_FIELD }, defaultProps: s.defaultProps, render: (p: Record<string, unknown>) => s.render(markInline(p)) },
+        { label: t(s.label), fields: { ...withAlt(type, { ...translateFields(s.fields, up), ...extra[type] }), fontSizes: FONT_SIZES_FIELD }, defaultProps: trDefaults(s.defaultProps), render: (p: Record<string, unknown>) => s.render(markInline(p)) },
       ]),
     ),
     root: {
@@ -321,14 +421,22 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
           ) : (
             <QuickButton className="sec-quick-add" label={t('+ Add product')} onClick={() => setQuick({ collection })} />
           ),
-      }, store.theme?.accent, { slug: store.slug, token, notify }, {
+      }, store.theme?.accent, { slug: store.slug, token, notify, pick: setImage, links: [
+        { group: t('Pages'), label: t('Home page'), value: '#/' },
+        ...pagesQuery.data
+          .filter((p) => p.slug !== 'home' && !Object.values({ ...LAYOUT_SLUGS, ...TEMPLATE_SLUGS }).includes(p.slug as never))
+          .map((p) => ({ group: t('Pages'), label: p.title, value: `#/pages/${p.slug}` })),
+        { group: t('Collections'), label: t('All products'), value: '#/collections/all' },
+        ...collectionsQuery.data.map((c) => ({ group: t('Collections'), label: c.name, value: `#/collections/${c.slug}` })),
+        ...productsQuery.data.slice(0, 200).map((p) => ({ group: t('Products'), label: p.name, value: `#/products/${p.id}` })),
+      ] }, {
         ProductGrid: {
           products: { type: 'custom', label: t('Products'), render: () => <ProductsField products={productsQuery.data} onEdit={setQuick} /> },
         } as unknown as FieldMap,
       }, slug && !Object.values({ ...LAYOUT_SLUGS, ...TEMPLATE_SLUGS }).includes(slug as never) ? slug : undefined)
     },
     // notify is left out on purpose: a new function each render would remount Puck's config
-    [slug, productsQuery.data, collectionsQuery.data, appsQuery.data, metafieldsQuery.data, collectionFieldsQuery.data, metaobjectsQuery.data, savedQuery.data, store.currency, store.slug, store.name, store.theme?.logoUrl, store.theme?.accent, token],
+    [slug, pagesQuery.data, productsQuery.data, collectionsQuery.data, appsQuery.data, metafieldsQuery.data, collectionFieldsQuery.data, metaobjectsQuery.data, savedQuery.data, store.currency, store.slug, store.name, store.theme?.logoUrl, store.theme?.accent, token],
   )
 
   // Puck's overrides are component types: a new object each render would remount the fields panel, and the
@@ -351,7 +459,12 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
       // "Collection" pickers (Product grid, Collection metafields): a way to make a new one without leaving the draft
       fieldTypes: {
         text: ({ children, name }) => <SizedField name={name}>{children}</SizedField>,
-        textarea: ({ children, name }) => <SizedField name={name}>{children}</SizedField>,
+        textarea: ({ children, name }) => (
+          <>
+            <SizedField name={name}>{children}</SizedField>
+            <MarksHint name={name} />
+          </>
+        ),
         select: ({ children, name }) =>
           name === 'collection' ? (
             <>
@@ -527,6 +640,7 @@ export function PageEditorPage({ store, token, notify, param }: PageProps) {
             <button type="button" className="secondary icon-btn guide-btn" onClick={() => setGuide(true)} title={t('Step-by-step tour of the editor')} aria-label={t('Guide')}>
               <CircleHelp size={17} aria-hidden />
             </button>
+            <PageLookButton />
             <select
               aria-label={t('Page')}
               value={page.id}

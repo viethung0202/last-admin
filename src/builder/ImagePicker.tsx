@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { registerOverlayPortal, useGetPuck } from '@puckeditor/core'
 import type { ComponentData } from '@puckeditor/core'
+import { apiRequest, useQuery } from '../lib/api'
 import { t } from '../lib/i18n'
 import type { Product } from '../lib/types'
 import { UploadButton } from '../lib/upload'
@@ -71,6 +72,11 @@ export function ImagePickerDialog({ slug, token, target, products, notify, onClo
   useEffect(() => ref.current?.showModal(), [])
   // the store's own photos: every product image, once
   const photos = [...new Set(products.flatMap((p) => p.images.map((i) => i.url)))].slice(0, 40)
+  // the photo sets the AI uses, by kind of shop (this shop's kind first)
+  const samples = useQuery<Array<{ kind: string; label: string; photos: string[] }>>(['sample-photos', slug], () => apiRequest(`/stores/${slug}/ai/pages/photos`, { token }), { initialData: [] })
+  const [kind, setKind] = useState('')
+  const set = samples.data.find((k) => k.kind === kind) ?? samples.data[0]
+  const thumb = (src: string) => src.replace('w=1600', 'w=320')
   const pick = (value: string) => {
     target.apply(value)
     onClose()
@@ -95,6 +101,25 @@ export function ImagePickerDialog({ slug, token, target, products, notify, onClo
               {photos.map((src) => (
                 <button key={src} type="button" className={src === url ? 'selected' : ''} onClick={() => pick(src)}>
                   <img src={src} alt="" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
+        {set ? (
+          <>
+            <div className="inline-form">
+              <p className="muted">{t('Or a sample photo (free to use, from Unsplash)')}</p>
+              <select aria-label={t('Kind of shop')} value={set.kind} onChange={(e) => setKind(e.target.value)}>
+                {samples.data.map((k) => (
+                  <option key={k.kind} value={k.kind}>{k.label || t('Other')}</option>
+                ))}
+              </select>
+            </div>
+            <div className="image-picker-grid">
+              {set.photos.map((src) => (
+                <button key={src} type="button" className={src === url ? 'selected' : ''} onClick={() => pick(src)}>
+                  <img src={thumb(src)} alt="" loading="lazy" />
                 </button>
               ))}
             </div>

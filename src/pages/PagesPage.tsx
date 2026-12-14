@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiError, apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
 import type { AiJob, PageDetail, PageProps, PageSummary, TemplateSummary } from '../lib/types'
-import { LAYOUT_SLUGS, starterHome, starterLayout, starterTemplate, TEMPLATE_SLUGS } from '../builder/sections'
+import { DESIGN_STYLES, INDUSTRY_LOOKS, LAYOUT_SLUGS, PALETTES, starterHome, starterLayout, starterTemplate, TEMPLATE_SLUGS } from '../builder/sections'
 import { t } from '../lib/i18n'
 import { AiLivePreview } from '../builder/AiLive'
 
@@ -21,10 +21,20 @@ export function PagesPage({ store, token, notify }: PageProps) {
   const base = `/stores/${store.slug}/pages`
   const [title, setTitle] = useState('')
   const [templateId, setTemplateId] = useState('')
+  // new page look: industry fills style + palette + font as a suggestion; '' = keep the template's (blank page: defaults)
+  const [industry, setIndustry] = useState('')
+  const [style, setStyle] = useState('')
+  const [palette, setPalette] = useState('')
+  const pickIndustry = (key: string) => {
+    setIndustry(key)
+    setStyle(INDUSTRY_LOOKS[key]?.designStyle ?? '')
+    setPalette(INDUSTRY_LOOKS[key]?.palette ?? '')
+  }
+  const [aiStyle, setAiStyle] = useState('')
   const templates = useQuery<TemplateSummary[]>(['templates'], () => apiRequest('/templates', { token }), { initialData: [] })
   const query = useQuery<PageSummary[]>(['pages', store.slug], () => apiRequest(base, { token }), { initialData: [] })
 
-  const createMutation = useMutation<{ title: string; slug?: string; data?: unknown; templateId?: string }, PageSummary>(
+  const createMutation = useMutation<{ title: string; slug?: string; data?: unknown; templateId?: string; look?: Record<string, string> }, PageSummary>(
     (input) => apiRequest(base, { method: 'POST', token, body: JSON.stringify(input) }),
     { onSuccess: (page) => void (location.hash = `#/pages/${page.id}`), onError: notify },
   )
@@ -52,9 +62,11 @@ export function PagesPage({ store, token, notify }: PageProps) {
   )
   // Shoppers land on the home page (slug "home"), so an AI result always becomes the home page:
   // it goes into the draft (the live version and its history stay); publish in the editor to go live.
-  const importMutation = useMutation<AiJob, { id: string }>(
+  // "new page" = a separate page (asks for its title; the slug comes from it), home stays untouched
+  const importMutation = useMutation<AiJob & { asNew?: string }, { id: string }>(
     async (job) => {
       const full = await apiRequest<AiJob>(`/stores/${store.slug}/ai/pages/${job.id}`, { token })
+      if (job.asNew) return apiRequest(base, { method: 'POST', token, body: JSON.stringify({ title: job.asNew, data: full.result }) })
       const home = query.data.find((p) => p.slug === 'home')
       if (home) {
         await apiRequest(`${base}/${home.id}/draft`, { method: 'PUT', token, body: JSON.stringify({ data: full.result }) })
@@ -70,6 +82,10 @@ export function PagesPage({ store, token, notify }: PageProps) {
       onError: notify,
     },
   )
+  function useAsNew(job: AiJob) {
+    const name = prompt(t('New page title'), job.brief.slice(0, 40))?.trim()
+    if (name) importMutation.mutate({ ...job, asNew: name }).catch(() => undefined)
+  }
   const running = jobs.data.some((j) => j.status === 'PENDING' || j.status === 'RUNNING')
   useEffect(() => {
     if (!running) return
@@ -126,7 +142,11 @@ export function PagesPage({ store, token, notify }: PageProps) {
         className="panel inline-form"
         onSubmit={(e) => {
           e.preventDefault()
-          createMutation.mutate({ title, templateId: templateId || undefined }).catch(() => undefined)
+          createMutation.mutate({
+            title,
+            ...(templateId ? { templateId } : {}),
+            look: Object.fromEntries(Object.entries({ designStyle: style, palette, font: INDUSTRY_LOOKS[industry]?.font ?? '' }).filter(([, v]) => v)),
+          }).catch(() => undefined)
         }}
       >
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('New page title, e.g. About us')} aria-label={t('New page title')} />
@@ -141,6 +161,23 @@ export function PagesPage({ store, token, notify }: PageProps) {
             ))}
           </select>
         ) : null}
+        <select value={industry} onChange={(e) => pickIndustry(e.target.value)} aria-label={t('Industry')} title={t('Industry: suggests a style and colours')}>
+          <option value="">{t('Industry (suggests a look)')}</option>
+          {Object.entries(INDUSTRY_LOOKS).map(([key, x]) => (
+            <option key={key} value={key}>
+              {t(x.label)}
+            </option>
+          ))}
+        </select>
+        <StyleSelect value={style} onChange={setStyle} empty={templateId ? t('Style: as the template') : t('Style: Modern')} />
+        <select value={palette} onChange={(e) => setPalette(e.target.value)} aria-label={t('Color palette')}>
+          <option value="">{templateId ? t('Colours: as the template') : t('Colours: Default')}</option>
+          {PALETTES.map((x) => (
+            <option key={x} value={x}>
+              {t('Color palette')}: {t(styleLabel(x))}
+            </option>
+          ))}
+        </select>
         <button type="submit" disabled={!title.trim() || createMutation.isPending}>
           {t('Add page')}
         </button>
@@ -149,7 +186,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
         className="panel form-grid"
         onSubmit={(e) => {
           e.preventDefault()
-          generateMutation.mutate(brief).then(() => setBrief(''), () => undefined)
+          generateMutation.mutate(aiStyle ? `${brief.trim()}\nPhong cách: ${t(styleLabel(aiStyle))}.` : brief).then(() => setBrief(''), () => undefined)
         }}
       >
         <h3>{t('Generate your home page with AI')}</h3>
@@ -163,6 +200,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
           />
         </label>
         <div className="actions">
+          <StyleSelect value={aiStyle} onChange={setAiStyle} empty={t('Style: AI picks')} />
           <button type="submit" disabled={brief.trim().length < 10 || generateMutation.isPending}>
             {t('Generate')}
           </button>
@@ -177,6 +215,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
             onUse={(job) =>
               (!hasHome || confirm(t('Put this result into the home page draft? The live page stays until you publish.'))) && importMutation.mutate(job).catch(() => undefined)
             }
+            onUseNew={useAsNew}
           />
         ) : null}
         {jobs.data.length ? (
@@ -184,7 +223,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
             {jobs.data.slice(0, 5).map((j) => (
               <li key={j.id}>
                 {j.brief.slice(0, 70)} —{' '}
-                {j.status === 'SUCCEEDED' ? (
+                {j.status === 'SUCCEEDED' ? (<>
                   <button
                     type="button"
                     disabled={importMutation.isPending}
@@ -195,6 +234,9 @@ export function PagesPage({ store, token, notify }: PageProps) {
                   >
                     {t('Use as home page')}
                   </button>
+                  <button type="button" className="secondary" disabled={importMutation.isPending} onClick={() => useAsNew(j)}>
+                    {t('Use as new page')}
+                  </button></>
                 ) : j.status === 'FAILED' ? (
                   <span className="badge critical">{t('Failed: {error}', { error: apiError(j.error ?? '') })}</span>
                 ) : (
@@ -263,5 +305,21 @@ export function PagesPage({ store, token, notify }: PageProps) {
         ) : null}
       </div>
     </section>
+  )
+}
+
+const styleLabel = (s: string) => s[0].toUpperCase() + s.slice(1)
+
+// Design style picker (sections.tsx DESIGN_STYLES); "auto" lets the AI pick one from the brief. Changeable later in Page settings.
+function StyleSelect({ value, onChange, empty }: { value: string; onChange: (v: string) => void; empty: string }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('Design style')} title={t('Design style')}>
+      <option value="">{empty}</option>
+      {DESIGN_STYLES.map((s) => (
+        <option key={s} value={s}>
+          {t('Design style')}: {t(styleLabel(s))}
+        </option>
+      ))}
+    </select>
   )
 }
