@@ -170,13 +170,15 @@ function DomainSettings({
                 >
                   {domain.verifyRecord ? t('Verify') : t('Make primary')}
                 </button>
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() => domainMutation.mutate({ action: 'remove', id: domain.id }).catch(() => undefined)}
-                >
-                  {t('Remove')}
-                </button>
+                {domain.hostname === platformHost ? null : (
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={() => domainMutation.mutate({ action: 'remove', id: domain.id }).catch(() => undefined)}
+                  >
+                    {t('Remove')}
+                  </button>
+                )}
               </div>
             ) : null}
           </div>

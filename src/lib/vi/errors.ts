@@ -33,6 +33,7 @@ export const errors: Record<string, string> = {
   'hostname is already used': 'Tên miền này đã được dùng',
   'hostname must look like shop.example.com': 'Tên miền phải có dạng shop.example.com',
   'make another domain primary first': 'Hãy đặt tên miền khác làm chính trước',
+  'The platform subdomain cannot be removed': 'Không thể xoá tên miền mặc định của nền tảng',
   'This is a platform subdomain: each store gets one from its slug': 'Đây là tên miền con của nền tảng: mỗi cửa hàng tự có một cái theo đường dẫn',
   'TXT record not found yet. DNS changes can take up to an hour.': 'Chưa thấy bản ghi TXT. Thay đổi DNS có thể mất đến 1 giờ.',
   'theme.accent must be a colour like #1a2b3c': 'Màu nhấn phải có dạng #1a2b3c',
