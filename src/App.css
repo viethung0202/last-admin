@@ -1178,3 +1178,65 @@ button.ai-inline { padding: 2px 10px; font-size: 13px; }
 .text-menu-reset { padding: 5px; border: 0; background: none; color: #555; text-align: left; cursor: pointer; }
 .text-menu-reset:hover { text-decoration: underline; }
 .field-hint { display: block; margin-top: 4px; color: #6d7175; font-size: 12px; }
+
+.new-page-form {
+  display: grid;
+  gap: 12px;
+}
+
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+}
+
+.template-card {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 0 0 10px;
+  overflow: hidden;
+  text-align: left;
+  font-weight: normal;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.template-card:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--border-strong);
+}
+
+.template-card[aria-checked='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.template-card img,
+.template-blank {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  margin-bottom: 4px;
+}
+
+.template-blank {
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+  color: var(--text-subdued);
+  background: var(--bg);
+}
+
+.template-card strong,
+.template-card small {
+  padding: 0 10px;
+}
+
+.template-card small {
+  color: var(--text-subdued);
+  font-size: 12px;
+}

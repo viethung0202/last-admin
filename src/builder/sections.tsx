@@ -1894,6 +1894,9 @@ export const INDUSTRY_LOOKS: Record<string, { label: string; designStyle: string
   home: { label: 'Furniture, decor', designStyle: 'minimal', palette: 'default', font: 'sans' },
   handmade: { label: 'Handmade, crafts', designStyle: 'rustic', palette: 'warm', font: 'serif' },
   local: { label: 'Local specialties, traditional', designStyle: 'classic', palette: 'warm', font: 'serif' },
+  pet: { label: 'Pets', designStyle: 'playful', palette: 'youthful', font: 'display' },
+  household: { label: 'Household, appliances', designStyle: 'minimal', palette: 'cool', font: 'sans' },
+  auto: { label: 'Cars, motorbikes, parts', designStyle: 'bold', palette: 'cool', font: 'sans' },
 }
 export const FONTS = ['sans', 'serif', 'display']
 // Design style (Webflow/Squarespace "style kits"): one choice sets fonts, corners, button look, spacing and heading

@@ -139,7 +139,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
         </div>
       </div>
       <form
-        className="panel inline-form"
+        className="panel new-page-form"
         onSubmit={(e) => {
           e.preventDefault()
           createMutation.mutate({
@@ -149,18 +149,8 @@ export function PagesPage({ store, token, notify }: PageProps) {
           }).catch(() => undefined)
         }}
       >
+        <div className="inline-form">
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('New page title, e.g. About us')} aria-label={t('New page title')} />
-        {templates.data.length ? (
-          <select value={templateId} onChange={(e) => setTemplateId(e.target.value)} aria-label={t('Start from template')}>
-            <option value="">{t('Blank page')}</option>
-            {templates.data.map((tpl) => (
-              <option key={tpl.id} value={tpl.id}>
-                {t('Template: {name}', { name: tpl.name })}
-                {tpl.category ? ` (${tpl.category})` : ''}
-              </option>
-            ))}
-          </select>
-        ) : null}
         <select value={industry} onChange={(e) => pickIndustry(e.target.value)} aria-label={t('Industry')} title={t('Industry: suggests a style and colours')}>
           <option value="">{t('Industry (suggests a look)')}</option>
           {Object.entries(INDUSTRY_LOOKS).map(([key, x]) => (
@@ -181,6 +171,23 @@ export function PagesPage({ store, token, notify }: PageProps) {
         <button type="submit" disabled={!title.trim() || createMutation.isPending}>
           {t('Add page')}
         </button>
+        </div>
+        {templates.data.length ? (
+          <div className="template-grid" role="radiogroup" aria-label={t('Start from template')}>
+            {[null, ...[...templates.data].sort((a, b) => Number(b.category === industry) - Number(a.category === industry))].map((tpl) => {
+              const id = tpl?.id ?? ''
+              const look = tpl?.category ? INDUSTRY_LOOKS[tpl.category] : undefined
+              return (
+                <button key={id || 'blank'} type="button" role="radio" aria-checked={templateId === id} className="template-card" onClick={() => setTemplateId(id)}>
+                  {tpl?.thumbnailUrl ? <img src={tpl.thumbnailUrl} alt="" loading="lazy" /> : <span className="template-blank">+</span>}
+                  <strong>{tpl ? tpl.name : t('Blank page')}</strong>
+                  <small>{look ? t(look.label) : tpl?.category ?? t('Start from scratch')}</small>
+                  {tpl?.description ? <small>{tpl.description}</small> : null}
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
       </form>
       <form
         className="panel form-grid"
