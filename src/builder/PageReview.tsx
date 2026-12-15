@@ -4,6 +4,7 @@ import type { ComponentData, Config, Data } from '@puckeditor/core'
 import { copyFields, rewriteFields, runAiJob } from '../lib/ai'
 import type { RewriteAction } from '../lib/ai'
 import { t } from '../lib/i18n'
+import { vi } from '../lib/vi'
 
 const usePuck = createUsePuck()
 type Props = Record<string, unknown>
@@ -25,6 +26,9 @@ function walk(content: ComponentData[], zone: string, out: Block[] = []) {
 const LIST_BLOCKS = new Set(['FAQ', 'Testimonials', 'Stats', 'Features', 'ProductGrid', 'CollectionList', 'LogoList', 'Gallery', 'Tabs', 'Slideshow'])
 // Puck gives list rows no id, but keep the check safe if one ever appears
 const stripIds = (v: unknown) => (Array.isArray(v) ? v.map((r) => (r && typeof r === 'object' ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'id')) : r)) : v)
+// sample text in either language: block defaults follow the admin language, but a block added in the other language keeps
+// its English / Vietnamese sample. Compare both sides with every known string mapped to Vietnamese (rows without ids).
+const asVi = (v: unknown) => JSON.stringify(stripIds(v), (_k, x: unknown) => (typeof x === 'string' ? (vi[x] ?? x) : x))
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 const name = (config: Config, b: Block) => t(config.components[b.item.type]?.label ?? b.item.type)
 
@@ -47,8 +51,8 @@ export function reviewPage(data: Data, config: Config, home: boolean, seo: boole
     const id = String(props.id)
     // list blocks: a plain heading like "FAQ" / "Featured products" is fine as is; sample = the rows are untouched
     const list = LIST_BLOCKS.has(b.item.type)
-    const sampleRows = list && Object.entries(defaults).some(([k, v]) => Array.isArray(v) && v.length && JSON.stringify(stripIds(props[k])) === JSON.stringify(v))
-    if (sampleRows || texts.some(([k, v]) => v && v === defaults[k] && !/link|url/i.test(k) && !(list && k === 'title'))) issues.push({ key: `sample:${id}`, weight: 8, text: t('{block}: still the sample text', { block: name(config, b) }), block: b })
+    const sampleRows = list && Object.entries(defaults).some(([k, v]) => Array.isArray(v) && v.length && asVi(props[k]) === asVi(v))
+    if (sampleRows || texts.some(([k, v]) => v && asVi(v) === asVi(defaults[k]) && !/link|url/i.test(k) && !(list && k === 'title'))) issues.push({ key: `sample:${id}`, weight: 8, text: t('{block}: still the sample text', { block: name(config, b) }), block: b })
     if (texts.some(([k, v]) => fields[k]?.type === 'textarea' && String(v).length > 600)) issues.push({ key: `long:${id}`, weight: 5, text: t('{block}: text is long, visitors may skip it', { block: name(config, b) }), block: b })
     if (['Image', 'ImageWithText'].includes(b.item.type) && !str(props.imageUrl)) issues.push({ key: `img:${id}`, weight: 8, text: t('{block}: no image yet', { block: name(config, b) }), block: b })
     else if (b.item.type === 'Image' && !str(props.alt)) issues.push({ key: `alt:${id}`, weight: 3, text: t('{block}: no alt text (blind visitors and Google)', { block: name(config, b) }), block: b })
