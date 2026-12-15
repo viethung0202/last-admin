@@ -735,6 +735,10 @@ html:has(.sec-page) { overflow-x: clip; }
 .sec-sidebar.sb-border .sec-sidebar-side { border: 1px solid color-mix(in srgb, var(--sec-text) 16%, transparent); padding: 20px; border-radius: min(var(--sec-radius, 0px), 16px); }
 .sec-sidebar-main { gap: 40px; }
 .sec-sidebar-main .sec-grid.cols-4 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Row columns can hold grids (products, features...): fewer grid columns when the Row column itself is narrow */
+.sec-row > .sec-col { container-type: inline-size; }
+@container (max-width: 560px) { .sec-col .sec-grid:is(.cols-3, .cols-4):not(.layout-scroll) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 300px) { .sec-col .sec-grid:not(.layout-scroll) { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 750px) {
   .sec-sidebar, .sec-sidebar.s-left { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 28px 16px; }
   .sec-sidebar:is(.s-left, .s-right) .sec-sidebar-side { order: 1; position: static; }

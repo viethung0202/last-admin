@@ -94,7 +94,7 @@ export type PageData = {
 // Keep in sync with NESTED_TYPES in backend/src/page/page.service.ts.
 export const NESTED_TYPES = ['Card', 'RichText', 'Banner', 'Heading', 'Button', 'Image', 'Divider', 'Spacer', 'Video'] // + app blocks, see appSections
 const COLUMN_SLOTS = ['c1', 'c2', 'c3', 'c4']
-// Sidebar's main column also takes content sections (keep in sync with backend page.service.ts SIDEBAR_MAIN_TYPES)
+// Sidebar's main column and every Row column also take content sections (keep in sync with backend page.service.ts SIDEBAR_MAIN_TYPES)
 export const SIDEBAR_MAIN_TYPES = [...NESTED_TYPES, 'ProductGrid', 'CollectionList', 'ImageWithText', 'FAQ', 'Testimonials', 'Gallery', 'Features', 'Stats', 'Tabs', 'Map']
 
 // Only http(s) images and same-site / http(s) / mailto links ever reach the DOM.
@@ -1025,11 +1025,11 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       label: 'Columns layout',
       fields: {
         columns: { type: 'radio', label: 'Columns', options: [1, 2, 3, 4].map((n) => ({ label: String(n), value: n })) },
-        ratio: { type: 'select', label: 'Column widths', options: [{ label: 'Equal', value: 'equal' }, { label: 'First column wide (2/3)', value: 'wide-first' }, { label: 'Last column wide (2/3)', value: 'wide-last' }] },
+        ratio: { type: 'select', label: 'Column widths', options: [{ label: 'Equal', value: 'equal' }, { label: 'First column wide (2/3)', value: 'wide-first' }, { label: 'Last column wide (2/3)', value: 'wide-last' }, { label: 'First column extra wide (3/4)', value: 'xwide-first' }, { label: 'Last column extra wide (3/4)', value: 'xwide-last' }, { label: 'Middle columns wide (1-2-1)', value: 'wide-middle' }] },
         valign: { type: 'radio', label: 'Vertical align', options: opts('top', 'center', 'bottom') },
         mobileColumns: { type: 'radio', label: 'Phone: columns', options: [1, 2].map((n) => ({ label: String(n), value: n })) },
         mobileOrder: { type: 'radio', label: 'Phone: order', options: [{ label: 'Normal', value: 'normal' }, { label: 'Last column first', value: 'reverse' }] },
-        ...Object.fromEntries(COLUMN_SLOTS.map((key, i) => [key, { type: 'slot', label: `Column ${i + 1}`, allow: [...NESTED_TYPES, ...Object.keys(apps)] }])),
+        ...Object.fromEntries(COLUMN_SLOTS.map((key, i) => [key, { type: 'slot', label: `Column ${i + 1}`, allow: [...SIDEBAR_MAIN_TYPES, ...Object.keys(apps)] }])),
       },
       defaultProps: {
         columns: 2,
@@ -1048,7 +1048,11 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
       },
       render: (p) => {
         const n = Math.min(4, Math.max(1, Number(p.columns) || 2))
-        const widths = Array.from({ length: n }, (_, i) => ((p.ratio === 'wide-first' && i === 0) || (p.ratio === 'wide-last' && i === n - 1) ? 2 : 1))
+        const widths = Array.from({ length: n }, (_, i) => {
+          const first = i === 0, last = i === n - 1
+          if ((p.ratio === 'xwide-first' && first) || (p.ratio === 'xwide-last' && last)) return 3
+          return (p.ratio === 'wide-first' && first) || (p.ratio === 'wide-last' && last) || (p.ratio === 'wide-middle' && !first && !last) ? 2 : 1
+        })
         return (
           <section className={`sec-row v-${p.valign} m-${p.mobileColumns === 2 ? 2 : 1}${p.mobileOrder === 'reverse' ? ' m-reverse' : ''}`} style={{ '--sec-cols': widths.map((w) => `minmax(0, ${w}fr)`).join(' ') } as CSSProperties}>
             {COLUMN_SLOTS.slice(0, n).map((key) => {
