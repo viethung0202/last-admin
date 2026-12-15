@@ -46,6 +46,8 @@ Backend errors arrive in English; `apiRequest` translates them once (`src/lib/vi
   the plain-user fields (link picker and bad-link warning, «Choose…» sample photo, date-time picker, emoji grid), Vietnamese
   starter text of a dropped FAQ, English block names and AI suggestions, and «Use as new page» from a finished AI job (skipped
   if the store has none; the home draft must stay unchanged). 27 checks. Needs the storefront
-  dev server too. Run it against a backend on the local DB, not Supabase (env ADMIN, API, STOREFRONT, EMAIL, PASSWORD, STORE_SLUG).
+  dev server too. Run it against a backend on the local DB (env ADMIN, API, STOREFRONT, EMAIL, PASSWORD, STORE_SLUG). Against Supabase only
+after a pg_dump backup and with `SLOW=2` (fixed waits doubled; the DB is in Japan); it deletes the pages it made. `SHOT=x.png`
+saves a screenshot where it failed.
 
 `src/builder/sections.tsx` and `sections.css` are identical copies in the storefront repo: change both.

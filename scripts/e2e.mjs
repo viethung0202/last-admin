@@ -13,10 +13,13 @@
 // Needs the local stack (backend, admin and storefront dev servers) and Chrome; uses playwright-core.
 //   npm run test:e2e
 // Env: ADMIN (http://localhost:5198), API (http://localhost:3996), STOREFRONT (http://<STORE_SLUG>.localhost:5175),
-//      EMAIL, PASSWORD, STORE_SLUG, CHROME
+//      EMAIL, PASSWORD, STORE_SLUG, CHROME, SHOT (screenshot path on failure), SLOW (wait multiplier)
 import { chromium } from 'playwright-core'
 
 const env = (k, d) => process.env[k] || d
+// SLOW=2 doubles every fixed wait (a remote DB such as Supabase answers slower than the local one)
+const SLOW = Number(env('SLOW', '1'))
+const wait = (pg, ms) => pg.waitForTimeout(ms * SLOW)
 const ADMIN = env('ADMIN', 'http://localhost:5198')
 const API = env('API', 'http://localhost:3996')
 const SHOP = env('STORE_SLUG', 'ui24413')
@@ -61,8 +64,9 @@ try {
   const f = p.frameLocator('iframe').first()
   const col = f.locator('.sec-col').nth(1)
   await col.waitFor({ state: 'attached', timeout: 20000 })
-  await p.waitForTimeout(1500)
-  const saved = async () => { await p.waitForTimeout(3500); return draft() }
+  await p.locator('.block-tile').first().waitFor({ timeout: 20000 })
+  await wait(p, 1500)
+  const saved = async () => { await wait(p, 3500); return draft() }
 
   // 1. a real pointer drag in small steps (Puck uses dnd-kit's pointer sensor, a single jump is not a drag)
   const from = await p.locator('.block-tile', { hasText: 'Tiêu đề' }).first().boundingBox()
@@ -71,7 +75,7 @@ try {
   await p.mouse.down()
   await p.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2, { steps: 5 })
   await p.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 25 })
-  await p.waitForTimeout(300)
+  await wait(p, 300)
   await p.mouse.up()
   let d = await saved()
   check(col2(d) === 'Heading' && d.content.length === 1 && d.content[0].props.c1.length === 1, `drag: Heading lands in column 2 only (column 2: [${col2(d)}])`)
@@ -89,8 +93,8 @@ try {
 
   // 3. publish -> public API and the storefront
   await p.locator('.publish-btn').click()
-  await p.waitForTimeout(2500)
-  const site = await call(`/stores/${SHOP}/site/${slug}`)
+  let site = null // published once the public API serves it
+  for (let i = 0; i < 30 && !site; i++) { await p.waitForTimeout(500); site = await call(`/stores/${SHOP}/site/${slug}`).catch(() => null) }
   check(col2(site.data) === 'Heading', 'publish: the public API serves the Heading')
   const s = await b.newPage({ viewport: { width: 1280, height: 800 } })
   await s.goto(`${STOREFRONT}/#/pages/${slug}`)
@@ -105,7 +109,7 @@ try {
   check(col2(d) === '', 'restore: after undo the draft has no Heading')
   const v1 = await p.locator('.history-select option').nth(1).getAttribute('value')
   await p.locator('.history-select').selectOption(v1)
-  await p.waitForTimeout(2500)
+  await wait(p, 2500)
   d = await draft()
   check(col2(d) === 'Heading', `restore: the draft has the published Heading again (column 2: [${col2(d)}])`)
   check((await f.locator('.sec-col').nth(1).locator('h2, h3, h4').count()) === 1, 'restore: the canvas shows it')
@@ -116,28 +120,28 @@ try {
   await left().click({ button: 'right' })
   await p.locator('.text-menu').waitFor({ timeout: 5000 })
   await p.locator('.text-menu-sizes button', { hasText: /^32$/ }).click()
-  await p.waitForTimeout(3500)
+  await wait(p, 3500)
   check((await leftSize()) === '32', `right-click: the draft has size 32 for the text (${await leftSize()})`)
   const px = await left().evaluate((el) => getComputedStyle(el).fontSize).catch(() => '')
   check(px === '32px', `right-click: the canvas shows it at ${px}`)
   await left().click({ button: 'right' })
   await p.locator('.text-menu-reset').click()
-  await p.waitForTimeout(3500)
+  await wait(p, 3500)
   check((await leftSize()) === undefined, 'right-click: "Default size" removes it')
   await left().click()
   await p.locator('select.field-size:visible').first().selectOption('20')
-  await p.waitForTimeout(3500)
+  await wait(p, 3500)
   check((await leftSize()) === '20', `size box: the draft has size 20 (${await leftSize()})`)
 
   // 6. Page score tab
   await p.locator('[class*="_NavItem_"] >> text=Chấm điểm').click()
   await p.locator('.page-review-score').waitFor({ timeout: 5000 })
   await p.locator('.page-review-actions button', { hasText: 'Mở phần SEO' }).click()
-  await p.waitForTimeout(1000)
+  await wait(p, 1000)
   check((await p.evaluate(() => document.activeElement?.getAttribute('name'))) === 'seoTitle', 'score: "Open SEO settings" focuses the SEO title')
   // Puck's select has no name: find it by its title, options are JSON values
   await p.locator('select[title="Cỡ chữ (16 = bình thường)"]:visible').first().selectOption({ label: '20' })
-  await p.waitForTimeout(3500)
+  await wait(p, 3500)
   d = await draft()
   const zoom = await f.locator('.sec-page').first().evaluate((el) => el.style.getPropertyValue('--sec-tx')).catch(() => '')
   check(d.root?.props?.textSize === '20' && Number(zoom) === 1.25, `page text size: 20 saved, canvas --sec-tx ${zoom}`)
@@ -152,15 +156,15 @@ try {
   await p.goto(`${ADMIN}/#/pages/${page2.id}`); await p.reload()
   const block = (id) => f.locator(`[data-puck-component="${id}"]`).first()
   await block('Hero-e2e').waitFor({ state: 'attached', timeout: 20000 })
-  await p.waitForTimeout(1500)
+  await wait(p, 1500)
   const prop = async (id, key) => (await draft2()).content.find((x) => x.props.id === id)?.props?.[key]
   const draft2 = async () => (await call(`/stores/${SHOP}/pages/${page2.id}`)).draft
   // click the block away from the "Change image" chip in its corner
-  const select = async (id) => { await block(id).click({ position: { x: 300, y: 40 } }); await p.waitForTimeout(500) }
+  const select = async (id) => { await block(id).click({ position: { x: 300, y: 40 } }); await wait(p, 500) }
   await select('Hero-e2e')
   const link = p.locator('.puck-link-field:visible').first()
   await link.locator('select').selectOption('#/collections/all')
-  await p.waitForTimeout(3500)
+  await wait(p, 3500)
   check((await prop('Hero-e2e', 'buttonLink')) === '#/collections/all', `link picker: the draft links to ${await prop('Hero-e2e', 'buttonLink')}`)
   await link.locator('input').fill('javascript:alert(1)')
   check(await link.locator('.field-error').isVisible(), 'link picker: a javascript: link shows the warning')
@@ -169,18 +173,18 @@ try {
   await p.locator('.puck-image-field:visible button', { hasText: 'Chọn…' }).first().click()
   const grid = p.locator('dialog.quick-product[open] .image-picker-grid').last()
   await grid.locator('button').first().click()
-  await p.waitForTimeout(3500)
+  await wait(p, 3500)
   const img = String(await prop('Hero-e2e', 'imageUrl'))
   check(img.startsWith('https://'), `"Choose…": the sample photo is saved (${img.slice(0, 50)})`)
   await select('Countdown-e2e')
   await p.locator('input[type="datetime-local"]:visible').first().fill('2027-01-02T10:30')
-  await p.waitForTimeout(3500)
+  await wait(p, 3500)
   check((await prop('Countdown-e2e', 'endsAt')) === '2027-01-02 10:30', `date-time picker: saved as ${await prop('Countdown-e2e', 'endsAt')}`)
   await select('Features-e2e')
   // open the first list row, then its emoji grid
   await p.locator('[class*="_ArrayFieldItem-summary"]:visible', { hasText: 'Một' }).first().click()
   await p.locator('.puck-icon-field:visible .icon-grid button', { hasText: '⭐' }).first().click()
-  await p.waitForTimeout(3500)
+  await wait(p, 3500)
   check((await prop('Features-e2e', 'items'))?.[0]?.icon === '⭐', `emoji grid: icon saved (${(await prop('Features-e2e', 'items'))?.[0]?.icon})`)
   // drop a FAQ on the bottom edge of the last block (frame boxes are in page coordinates): its starter text is in the admin language
   const tileEl = p.locator('.block-tile', { hasText: 'Câu hỏi thường gặp' }).first()
@@ -191,9 +195,9 @@ try {
   await p.mouse.down()
   await p.mouse.move(tile.x + tile.width / 2 + 10, tile.y + tile.height / 2, { steps: 5 })
   await p.mouse.move(last.x + last.width / 2, last.y + last.height - 10, { steps: 25 })
-  await p.waitForTimeout(300)
+  await wait(p, 300)
   await p.mouse.up()
-  await p.waitForTimeout(3500)
+  await wait(p, 3500)
   const faq = (await draft2()).content.find((x) => x.type === 'FAQ')
   check(faq?.props?.title === 'Câu hỏi thường gặp', `starter text: a dropped FAQ is titled "${faq?.props?.title}"`)
 
@@ -203,7 +207,7 @@ try {
   await block('Hero-e2e').waitFor({ state: 'attached', timeout: 20000 })
   check((await p.locator('.block-tile', { hasText: 'Hero banner' }).count()) > 0, 'English: the Blocks panel says "Hero banner"')
   await p.locator('[class*="_NavItem_"] >> text=AI assistant').click()
-  await p.waitForTimeout(800)
+  await wait(p, 800)
   check((await p.getByRole('button', { name: 'Add an FAQ section' }).count()) > 0, 'English: the AI assistant suggests "Add an FAQ section"')
   await p.evaluate(() => localStorage.setItem('hula.admin.lang', 'vi'))
 
@@ -217,7 +221,7 @@ try {
     await p.reload()
     await p.getByRole('button', { name: 'Trang', exact: true }).first().click()
     await p.locator('button:visible', { hasText: 'Tạo trang mới' }).first().click()
-    await p.waitForTimeout(3000)
+    await wait(p, 3000)
     const after = await call(`/stores/${SHOP}/pages`)
     const made = after.find((x) => x.title === answer)
     if (made) cleanup.push(made.id)
@@ -226,6 +230,8 @@ try {
     check(JSON.stringify(homeNow?.draft ?? null) === JSON.stringify(home?.draft ?? null), '"Use as new page": the home page draft is unchanged')
   }
 } catch (e) {
+  // SHOT=/path/x.png: screenshot of the admin page where it failed
+  if (process.env.SHOT) await b.contexts()[0]?.pages()[0]?.screenshot({ path: process.env.SHOT }).catch(() => undefined)
   fails.push(e.message)
   console.error(e.message)
 } finally {
