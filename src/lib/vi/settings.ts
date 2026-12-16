@@ -16,6 +16,8 @@ export const settings: Record<string, string> = {
   'Add domain': 'Thêm tên miền',
   'A custom domain works once its TXT record is verified. HTTPS for custom domains is not set up yet.':
     'Tên miền riêng chỉ hoạt động sau khi xác minh bản ghi TXT. HTTPS cho tên miền riêng chưa được cấu hình.',
+  "www.example.com and example.com open the same store, so verify one of them. A root domain (example.com) cannot have a CNAME: use your DNS provider's ALIAS/ANAME record, or forward it to www.":
+    'www.example.com và example.com mở cùng một cửa hàng, chỉ cần xác minh một trong hai. Tên miền gốc (example.com) không đặt CNAME được: dùng bản ghi ALIAS/ANAME của nhà cung cấp DNS, hoặc chuyển hướng nó sang www.',
   'Not verified': 'Chưa xác minh',
   'Add a TXT record': 'Thêm bản ghi TXT',
   'then a CNAME from': 'rồi trỏ CNAME',

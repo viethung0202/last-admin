@@ -3,7 +3,7 @@ import { apiError, apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
 import type { AiJob, PageDetail, PageProps, PageSummary, TemplateSummary } from '../lib/types'
 import { DESIGN_STYLES, INDUSTRY_LOOKS, LAYOUT_SLUGS, PALETTES, starterHome, starterLayout, starterTemplate, TEMPLATE_SLUGS } from '../builder/sections'
-import { t } from '../lib/i18n'
+import { lang, t } from '../lib/i18n'
 import { AiLivePreview } from '../builder/AiLive'
 
 // Page Builder menu lands straight in the editor: the home page, or the page list when there is none yet
@@ -31,6 +31,9 @@ export function PagesPage({ store, token, notify }: PageProps) {
     setPalette(INDUSTRY_LOOKS[key]?.palette ?? '')
   }
   const [aiStyle, setAiStyle] = useState('')
+  // picked industry first, then templates in the admin's language
+  // ponytail: language guessed from Vietnamese letters in the name; add a lang column to Template if it misjudges
+  const rank = (tpl: TemplateSummary) => 2 * Number(tpl.category === industry) + Number(/[à-ỹđ]/i.test(tpl.name) === (lang === 'vi'))
   const templates = useQuery<TemplateSummary[]>(['templates'], () => apiRequest('/templates', { token }), { initialData: [] })
   const query = useQuery<PageSummary[]>(['pages', store.slug], () => apiRequest(base, { token }), { initialData: [] })
 
@@ -174,7 +177,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
         </div>
         {templates.data.length ? (
           <div className="template-grid" role="radiogroup" aria-label={t('Start from template')}>
-            {[null, ...[...templates.data].sort((a, b) => Number(b.category === industry) - Number(a.category === industry))].map((tpl) => {
+            {[null, ...[...templates.data].sort((a, b) => rank(b) - rank(a))].map((tpl) => {
               const id = tpl?.id ?? ''
               const look = tpl?.category ? INDUSTRY_LOOKS[tpl.category] : undefined
               return (

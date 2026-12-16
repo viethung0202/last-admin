@@ -203,7 +203,8 @@ function DomainSettings({
         </form>
       ) : null}
       <small className="muted">
-        {t('A custom domain works once its TXT record is verified. HTTPS for custom domains is not set up yet.')}
+        {t('A custom domain works once its TXT record is verified. HTTPS for custom domains is not set up yet.')}{' '}
+        {t('www.example.com and example.com open the same store, so verify one of them. A root domain (example.com) cannot have a CNAME: use your DNS provider\'s ALIAS/ANAME record, or forward it to www.')}
       </small>
     </section>
   )
