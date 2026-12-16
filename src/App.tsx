@@ -104,10 +104,10 @@ function App() {
     { enabled: Boolean(token), initialData: [] },
   )
   const store = storesQuery.data.find((item) => item.slug === storeSlug) ?? null
-  // 200 only for emails in PLATFORM_ADMIN_EMAILS; anyone else never sees the Platform link
+  // admin: true only for emails in PLATFORM_ADMIN_EMAILS; anyone else never sees the Platform link
   const adminQuery = useQuery<boolean>(
     ['platform-access', token],
-    () => apiRequest('/platform/stats', { token }).then(() => true, () => false),
+    () => apiRequest<{ admin: boolean }>('/platform-access', { token }).then((r) => r.admin, () => false),
     { enabled: Boolean(token), initialData: false },
   )
   const isAdmin = Boolean(token) && adminQuery.data
