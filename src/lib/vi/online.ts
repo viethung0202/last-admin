@@ -111,6 +111,7 @@ export const online: Record<string, string> = {
   'Start from template': 'Bắt đầu từ mẫu',
   'Show all templates': 'Xem tất cả mẫu',
   'Show fewer templates': 'Thu gọn mẫu',
+  'Industry filters the templates below and suggests a style and colours. Style and colours are applied to the new page when you click Add page.': 'Ngành hàng lọc các mẫu bên dưới và gợi ý phong cách, bảng màu. Phong cách và bảng màu được áp vào trang mới khi bấm Thêm trang.',
   'Buy now': 'Mua ngay',
   'What to generate': 'Tạo gì',
   'Home page for the whole store': 'Trang chủ cho cả cửa hàng',

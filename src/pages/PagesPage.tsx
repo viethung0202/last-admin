@@ -70,6 +70,9 @@ export function PagesPage({ store, token, notify }: PageProps) {
   const templates = useQuery<TemplateSummary[]>(['templates'], () => apiRequest('/templates', { token }), { initialData: [] })
   const ownLang = templates.data.filter(inLang)
   const shownTemplates = ownLang.length ? ownLang : templates.data // none in this language: show them all
+  // a picked industry filters the cards to its templates (none for it: all, its matches first)
+  const ofIndustry = shownTemplates.filter((tpl) => tpl.category === industry)
+  const cards = ofIndustry.length && !allTemplates ? ofIndustry : [...shownTemplates].sort((a, b) => rank(b) - rank(a))
   // picking a card names the page after it (if still unnamed) and brings the title + "Add page" back into view
   const pickTemplate = (tpl: TemplateSummary | null) => {
     setTemplateId(tpl?.id ?? '')
@@ -235,7 +238,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
         </div>
         {templates.data.length ? (
           <div className="template-grid" role="radiogroup" aria-label={t('Start from template')}>
-            {[null, ...[...shownTemplates].sort((a, b) => rank(b) - rank(a))].filter((tpl, i) => allTemplates || i < 5 || tpl?.id === templateId).map((tpl) => {
+            {[null, ...cards].filter((tpl, i) => allTemplates || ofIndustry.length || i < 5 || tpl?.id === templateId).map((tpl) => {
               const id = tpl?.id ?? ''
               const look = tpl?.category ? INDUSTRY_LOOKS[tpl.category] : undefined
               return (
@@ -249,6 +252,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
             })}
           </div>
         ) : null}
+        <small className="muted">{t('Industry filters the templates below and suggests a style and colours. Style and colours are applied to the new page when you click Add page.')}</small>
         {shownTemplates.length > 4 ? (
           <button type="button" className="secondary" onClick={() => setAllTemplates(!allTemplates)}>
             {allTemplates ? t('Show fewer templates') : `${t('Show all templates')} (${shownTemplates.length})`}
