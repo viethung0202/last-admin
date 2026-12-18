@@ -209,7 +209,7 @@ export const online: Record<string, string> = {
   'AI feedback': 'AI nhận xét',
   'AI is reading the page…': 'AI đang đọc trang…',
   'The AI has nothing more to add.': 'AI không có góp ý thêm.',
-  'Writing… (up to a minute)': 'Đang viết… (tối đa khoảng 1 phút)',
+  'Writing… (1–2 minutes)': 'Đang viết… (khoảng 1–2 phút)',
   'Phone': 'Số điện thoại',
   'Address': 'Địa chỉ',
   'Facebook link': 'Link Facebook',

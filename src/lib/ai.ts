@@ -14,7 +14,7 @@ export async function runAiJob<T = unknown>(slug: string, token: string, body: R
   throw new Error(t('The AI is taking too long. Try again later.'))
 }
 
-export type RewriteAction = 'shorter' | 'formal' | 'warm' | 'english' | 'personalize' | 'seo'
+export type RewriteAction = 'shorter' | 'formal' | 'warm' | 'english' | 'personalize' | 'seo' | 'follow'
 
 // Quick rewrite of a block's texts (ai-service /rewrite on the base model, a few seconds): only the keys sent come back
 export async function rewriteFields(slug: string, token: string, action: RewriteAction, fields: Record<string, string>, context = '') {
