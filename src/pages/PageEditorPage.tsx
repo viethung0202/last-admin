@@ -1,5 +1,5 @@
 import { isValidElement, useEffect, useMemo, useRef, useState } from "react"
-import { AppWindow, Award, Box, Boxes, ChartColumn, CircleHelp, Columns3, Database, FileText, FolderOpen, GalleryHorizontal, Heading, Image, Images, LayoutList, LayoutPanelLeft, Link2, MapPin, Megaphone, Minus, MousePointerClick, MoveVertical, PanelBottom, PanelTop, PanelsTopLeft, Puzzle, Quote, Scale, Shapes, ShoppingBag, SquareStack, Tag, Timer, Type, Video } from 'lucide-react'
+import { ShoppingCart, AppWindow, Award, Box, Boxes, ChartColumn, CircleHelp, Columns3, Database, FileText, FolderOpen, GalleryHorizontal, Heading, Image, Images, LayoutList, LayoutPanelLeft, Link2, MapPin, Megaphone, Minus, MousePointerClick, MoveVertical, PanelBottom, PanelTop, PanelsTopLeft, Puzzle, Quote, Scale, Shapes, ShoppingBag, SquareStack, Tag, Timer, Type, Video } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType, ReactNode } from "react"
 import { blocksPlugin, createUsePuck, FieldLabel, outlinePlugin, Puck } from '@puckeditor/core'
@@ -292,12 +292,12 @@ function ProductsField({ products, onEdit }: { products: Product[]; onEdit: (tar
 }
 
 // block list as icon tiles (Elementor / Webflow add panel); app blocks get the puzzle piece
-const BLOCK_ICONS: Record<string, LucideIcon> = { Row: Columns3, Heading: Heading, Button: MousePointerClick, Image: Image, Divider: Minus, Hero: PanelTop, ImageWithText: LayoutPanelLeft, RichText: Type, Banner: Megaphone, Columns: LayoutGrid, Card: SquareStack, Gallery: Images, Video: Video, Map: MapPin, Synced: Link2, Spacer: MoveVertical, ProductGrid: ShoppingBag, CollectionList: FolderOpen, Lookbook: Tag, ProductMain: Box, CollectionMain: LayoutList, ProductMetafields: FileText, CollectionMetafields: FileText, Metaobjects: Database, Slideshow: GalleryHorizontal, Tabs: PanelsTopLeft, FAQ: CircleHelp, BeforeAfter: Scale, Stats: ChartColumn, Countdown: Timer, Features: Sparkles, Testimonials: Quote, LogoList: Award, Model3D: Boxes, Spline3D: Shapes, SiteHeader: AppWindow, SiteFooter: PanelBottom }
+const BLOCK_ICONS: Record<string, LucideIcon> = { Row: Columns3, Heading: Heading, Button: MousePointerClick, Image: Image, Divider: Minus, Hero: PanelTop, ImageWithText: LayoutPanelLeft, RichText: Type, Banner: Megaphone, Columns: LayoutGrid, Card: SquareStack, Gallery: Images, Video: Video, Map: MapPin, Synced: Link2, Spacer: MoveVertical, ProductGrid: ShoppingBag, FeaturedProduct: ShoppingCart, CollectionList: FolderOpen, Lookbook: Tag, ProductMain: Box, CollectionMain: LayoutList, ProductMetafields: FileText, CollectionMetafields: FileText, Metaobjects: Database, Slideshow: GalleryHorizontal, Tabs: PanelsTopLeft, FAQ: CircleHelp, BeforeAfter: Scale, Stats: ChartColumn, Countdown: Timer, Features: Sparkles, Testimonials: Quote, LogoList: Award, Model3D: Boxes, Spline3D: Shapes, SiteHeader: AppWindow, SiteFooter: PanelBottom }
 
 // left "Blocks" list in groups (Elementor-style); app blocks fall into Puck's "Other"
 const CATEGORIES: Record<string, { title: string; components: string[] }> = {
   basics: { title: 'Basics', components: ['Row', 'Sidebar', 'Heading', 'Button', 'Image', 'Divider', 'Hero', 'ImageWithText', 'RichText', 'Banner', 'Columns', 'Card', 'Gallery', 'Video', 'Map', 'Synced', 'Spacer'] },
-  products: { title: 'Products', components: ['ProductGrid', 'CollectionList', 'Lookbook', 'ProductMain', 'CollectionMain', 'ProductMetafields', 'CollectionMetafields', 'Metaobjects'] },
+  products: { title: 'Products', components: ['ProductGrid', 'FeaturedProduct', 'CollectionList', 'Lookbook', 'ProductMain', 'CollectionMain', 'ProductMetafields', 'CollectionMetafields', 'Metaobjects'] },
   interactive: { title: 'Interactive', components: ['Slideshow', 'Tabs', 'FAQ', 'BeforeAfter', 'Stats', 'Countdown', 'Features', 'Testimonials', 'LogoList'] },
   threeD: { title: '3D', components: ['Model3D', 'Spline3D'] },
   layout: { title: 'Header & footer', components: ['SiteHeader', 'SiteFooter'] },

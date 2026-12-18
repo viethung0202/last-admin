@@ -1240,3 +1240,7 @@ button.ai-inline { padding: 2px 10px; font-size: 13px; }
   color: var(--text-subdued);
   font-size: 12px;
 }
+
+.new-page-form > .secondary {
+  justify-self: start;
+}

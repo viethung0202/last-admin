@@ -42,7 +42,7 @@ function currentText(props: Props) {
   return ['title', 'heading', 'subtitle', 'text'].map((k) => props[k]).filter((v) => typeof v === 'string' && v).join('. ')
 }
 
-async function generate(slug: string, token: string, type: string, brief: string) {
+export async function generate(slug: string, token: string, type: string, brief: string) {
   const result = await runAiJob<{ content?: Array<{ type: string; props: Props }> }>(slug, token, { brief: KINDS[type].hint(brief).slice(0, 2000), section: type })
   const content = result?.content ?? []
   const section = KINDS[type].from.map((from) => content.find((s) => s.type === from)).find(Boolean)

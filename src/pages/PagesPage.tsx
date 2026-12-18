@@ -1,10 +1,39 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiError, apiRequest, useMutation, useQuery } from '../lib/api'
-import { formatDate } from '../lib/format'
-import type { AiJob, PageDetail, PageProps, PageSummary, TemplateSummary } from '../lib/types'
-import { DESIGN_STYLES, INDUSTRY_LOOKS, LAYOUT_SLUGS, PALETTES, starterHome, starterLayout, starterTemplate, TEMPLATE_SLUGS } from '../builder/sections'
+import { formatDate, formatMoney } from '../lib/format'
+import type { AiJob, PageDetail, PageProps, PageSummary, Product, TemplateSummary } from '../lib/types'
+import { createSections, DESIGN_STYLES, INDUSTRY_LOOKS, LAYOUT_SLUGS, PALETTES, starterHome, starterLayout, starterTemplate, TEMPLATE_SLUGS } from '../builder/sections'
 import { lang, t } from '../lib/i18n'
 import { AiLivePreview } from '../builder/AiLive'
+import { generate } from '../builder/AiSection'
+
+// "Page for one product": a fixed product-page layout; each block's copy comes from the section AI, fed the product's real facts.
+// ponytail: layout is fixed (Hero, FeaturedProduct, Features, FAQ, Testimonials); a trained product-page model would pick it itself
+const PRODUCT_PAGE = ['Hero', 'FeaturedProduct', 'Features', 'FAQ', 'Testimonials']
+const STEP_LABEL: Record<string, string> = { Hero: 'Hero banner', Features: 'Icon list', FAQ: 'FAQ', Testimonials: 'Testimonials' }
+async function productPage(slug: string, token: string, product: Product, currency: string, brief: string, step: (type: string) => void) {
+  const prices = product.variants.map((v) => Number(v.price)).filter(Number.isFinite)
+  const facts = [
+    `Trang giới thiệu riêng cho sản phẩm "${product.name}"`,
+    prices.length ? `giá ${formatMoney(Math.min(...prices), currency)}` : '',
+    product.description?.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400) ?? '',
+    brief.trim(),
+  ].filter(Boolean).join('. ')
+  const defs = createSections({ products: [], collections: [], money: String })
+  const link = `#/products/${product.id}`
+  const content = []
+  for (const type of PRODUCT_PAGE) {
+    let props: Record<string, unknown> = { ...defs[type].defaultProps }
+    if (type === 'FeaturedProduct') props = { ...props, product: product.id, buttonLabel: t('Buy now') }
+    else {
+      step(STEP_LABEL[type])
+      props = { ...props, ...(await generate(slug, token, type, facts)) }
+    }
+    if (type === 'Hero') props = { ...props, title: product.name, buttonLabel: t('Buy now'), buttonLink: link, imageUrl: product.images[0]?.url ?? props.imageUrl }
+    content.push({ type, props: { ...props, id: `${type}-1` } })
+  }
+  return { root: starterHome().root, content }
+}
 
 // Page Builder menu lands straight in the editor: the home page, or the page list when there is none yet
 export function OpenHomeEditor({ store, token }: PageProps) {
@@ -31,10 +60,23 @@ export function PagesPage({ store, token, notify }: PageProps) {
     setPalette(INDUSTRY_LOOKS[key]?.palette ?? '')
   }
   const [aiStyle, setAiStyle] = useState('')
-  // picked industry first, then templates in the admin's language
-  // ponytail: language guessed from Vietnamese letters in the name; add a lang column to Template if it misjudges
-  const rank = (tpl: TemplateSummary) => 2 * Number(tpl.category === industry) + Number(/[à-ỹđ]/i.test(tpl.name) === (lang === 'vi'))
+  // only templates in the admin's language (every platform template exists in vi and en), picked industry first
+  // ponytail: language guessed from Vietnamese letters in name + description; add a lang column to Template if it misjudges
+  const inLang = (tpl: TemplateSummary) => /[à-ỹđ]/i.test(`${tpl.name} ${tpl.description ?? ''}`) === (lang === 'vi')
+  const rank = (tpl: TemplateSummary) => Number(tpl.category === industry)
+  const titleInput = useRef<HTMLInputElement>(null)
+  // one row of cards by default, so the AI form below stays in view
+  const [allTemplates, setAllTemplates] = useState(false)
   const templates = useQuery<TemplateSummary[]>(['templates'], () => apiRequest('/templates', { token }), { initialData: [] })
+  const ownLang = templates.data.filter(inLang)
+  const shownTemplates = ownLang.length ? ownLang : templates.data // none in this language: show them all
+  // picking a card names the page after it (if still unnamed) and brings the title + "Add page" back into view
+  const pickTemplate = (tpl: TemplateSummary | null) => {
+    setTemplateId(tpl?.id ?? '')
+    if (tpl && !title.trim()) setTitle(tpl.name)
+    titleInput.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    titleInput.current?.focus({ preventScroll: true })
+  }
   const query = useQuery<PageSummary[]>(['pages', store.slug], () => apiRequest(base, { token }), { initialData: [] })
 
   const createMutation = useMutation<{ title: string; slug?: string; data?: unknown; templateId?: string; look?: Record<string, string> }, PageSummary>(
@@ -52,6 +94,22 @@ export function PagesPage({ store, token, notify }: PageProps) {
   // AI generation: post a brief, poll the job, then turn its result into a page with the normal create-page call.
   const [brief, setBrief] = useState('')
   const [jobId, setJobId] = useState('')
+  const [productId, setProductId] = useState('') // '' = whole home page (the page model); else a page for that product
+  const [step, setStep] = useState('')
+  const products = useQuery<Product[]>(['products', store.slug], () => apiRequest(`/stores/${store.slug}/products`, { token }), { initialData: [] })
+  const productMutation = useMutation<Product, PageSummary>(
+    async (product) => {
+      const data = await productPage(store.slug, token, product, store.currency, brief, setStep)
+      return apiRequest(base, { method: 'POST', token, body: JSON.stringify({ title: product.name, data }) })
+    },
+    {
+      onSuccess: (page) => {
+        notify(t('Draft ready: review it, then Publish to make it live'))
+        location.hash = `#/pages/${page.id}`
+      },
+      onError: notify,
+    },
+  )
   const jobs = useQuery<AiJob[]>(['ai-jobs', store.slug], () => apiRequest(`/stores/${store.slug}/ai/pages`, { token }), { initialData: [] })
   const generateMutation = useMutation<string, AiJob>(
     (text) => apiRequest(`/stores/${store.slug}/ai/pages`, { method: 'POST', token, body: JSON.stringify({ brief: text }) }),
@@ -153,7 +211,7 @@ export function PagesPage({ store, token, notify }: PageProps) {
         }}
       >
         <div className="inline-form">
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('New page title, e.g. About us')} aria-label={t('New page title')} />
+        <input ref={titleInput} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('New page title, e.g. About us')} aria-label={t('New page title')} />
         <select value={industry} onChange={(e) => pickIndustry(e.target.value)} aria-label={t('Industry')} title={t('Industry: suggests a style and colours')}>
           <option value="">{t('Industry (suggests a look)')}</option>
           {Object.entries(INDUSTRY_LOOKS).map(([key, x]) => (
@@ -177,11 +235,11 @@ export function PagesPage({ store, token, notify }: PageProps) {
         </div>
         {templates.data.length ? (
           <div className="template-grid" role="radiogroup" aria-label={t('Start from template')}>
-            {[null, ...[...templates.data].sort((a, b) => rank(b) - rank(a))].map((tpl) => {
+            {[null, ...[...shownTemplates].sort((a, b) => rank(b) - rank(a))].filter((tpl, i) => allTemplates || i < 5 || tpl?.id === templateId).map((tpl) => {
               const id = tpl?.id ?? ''
               const look = tpl?.category ? INDUSTRY_LOOKS[tpl.category] : undefined
               return (
-                <button key={id || 'blank'} type="button" role="radio" aria-checked={templateId === id} className="template-card" onClick={() => setTemplateId(id)}>
+                <button key={id || 'blank'} type="button" role="radio" aria-checked={templateId === id} className="template-card" onClick={() => pickTemplate(tpl)}>
                   {tpl?.thumbnailUrl ? <img src={tpl.thumbnailUrl} alt="" loading="lazy" /> : <span className="template-blank">+</span>}
                   <strong>{tpl ? tpl.name : t('Blank page')}</strong>
                   <small>{look ? t(look.label) : tpl?.category ?? t('Start from scratch')}</small>
@@ -191,15 +249,33 @@ export function PagesPage({ store, token, notify }: PageProps) {
             })}
           </div>
         ) : null}
+        {shownTemplates.length > 4 ? (
+          <button type="button" className="secondary" onClick={() => setAllTemplates(!allTemplates)}>
+            {allTemplates ? t('Show fewer templates') : `${t('Show all templates')} (${shownTemplates.length})`}
+          </button>
+        ) : null}
       </form>
       <form
         className="panel form-grid"
         onSubmit={(e) => {
           e.preventDefault()
+          const product = products.data.find((x) => x.id === productId)
+          if (product) return void productMutation.mutate(product).finally(() => setStep('')).catch(() => undefined)
           generateMutation.mutate(aiStyle ? `${brief.trim()}\nPhong cách: ${t(styleLabel(aiStyle))}.` : brief).then(() => setBrief(''), () => undefined)
         }}
       >
         <h3>{t('Generate your home page with AI')}</h3>
+        <label>
+          {t('What to generate')}
+          <select value={productId} onChange={(e) => setProductId(e.target.value)}>
+            <option value="">{t('Home page for the whole store')}</option>
+            {products.data.map((x) => (
+              <option key={x.id} value={x.id}>
+                {t('Page for one product')}: {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label>
           {t('Describe your store and the look you want')}
           <textarea
@@ -210,10 +286,11 @@ export function PagesPage({ store, token, notify }: PageProps) {
           />
         </label>
         <div className="actions">
-          <StyleSelect value={aiStyle} onChange={setAiStyle} empty={t('Style: AI picks')} />
-          <button type="submit" disabled={brief.trim().length < 10 || generateMutation.isPending}>
+          {productId ? null : <StyleSelect value={aiStyle} onChange={setAiStyle} empty={t('Style: AI picks')} />}
+          <button type="submit" disabled={(productId ? false : brief.trim().length < 10) || generateMutation.isPending || productMutation.isPending}>
             {t('Generate')}
           </button>
+          {step ? <span className="badge">{t('Writing {block}…', { block: t(step) })}</span> : null}
         </div>
         {jobId ? (
           <AiLivePreview

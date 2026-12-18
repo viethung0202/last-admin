@@ -95,7 +95,7 @@ export type PageData = {
 export const NESTED_TYPES = ['Card', 'RichText', 'Banner', 'Heading', 'Button', 'Image', 'Divider', 'Spacer', 'Video'] // + app blocks, see appSections
 const COLUMN_SLOTS = ['c1', 'c2', 'c3', 'c4']
 // Sidebar's main column and every Row column also take content sections (keep in sync with backend page.service.ts SIDEBAR_MAIN_TYPES)
-export const SIDEBAR_MAIN_TYPES = [...NESTED_TYPES, 'ProductGrid', 'CollectionList', 'ImageWithText', 'FAQ', 'Testimonials', 'Gallery', 'Features', 'Stats', 'Tabs', 'Map']
+export const SIDEBAR_MAIN_TYPES = [...NESTED_TYPES, 'ProductGrid', 'FeaturedProduct', 'CollectionList', 'ImageWithText', 'FAQ', 'Testimonials', 'Gallery', 'Features', 'Stats', 'Tabs', 'Map']
 
 // Only http(s) images and same-site / http(s) / mailto links ever reach the DOM.
 // Image with text / Card: the editor's alt field (admin-only, so the AI registry stays the same), else the heading
@@ -855,6 +855,45 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
             ) : null}
           </section>
         )
+      },
+    },
+
+    // one product of the store with its price and a buy button (product landing pages, "AI: page for a product")
+    FeaturedProduct: {
+      label: 'Featured product',
+      fields: {
+        product: { type: 'select', label: 'Product', options: [{ label: '—', value: '' }, ...ctx.products.map((x) => ({ label: x.name, value: x.id }))] },
+        title: { type: 'text', label: 'Heading (empty = product name)' },
+        text: { type: 'textarea', label: 'Text (empty = product description)' },
+        buttonLabel: { type: 'text', label: 'Button text' },
+        imagePosition: { type: 'radio', label: 'Image position', options: opts('left', 'right') },
+      },
+      defaultProps: { product: '', title: '', text: '', buttonLabel: 'Buy now', imagePosition: 'left' },
+      render: (p) => {
+        const product = ctx.products.find((x) => x.id === p.product)
+        if (!product) return hint('Pick a product in the block settings.')
+        const image = product.images[0]
+        const price = Math.min(...product.variants.map((v) => Number(v.price)))
+        const text = p.text || product.description?.slice(0, 300)
+        const view = (
+          <section className={`sec-block sec-iwt img-${p.imagePosition === 'right' ? 'right' : 'left'}`}>
+            <div className="sec-iwt-media">
+              {image ? <Img src={safeSrc(image.url)} alt={image.alt ?? product.name} sizes="(max-width: 750px) 100vw, 50vw" /> : null}
+            </div>
+            <div className="sec-iwt-text">
+              <h2>{txt(p.title) || product.name}</h2>
+              <p className="sec-price">{Number.isFinite(price) ? ctx.money(price) : ''}</p>
+              {text ? <p>{txt(text)}</p> : null}
+              {p.buttonLabel ? <Button label={txt(p.buttonLabel)} href={`#/products/${product.id}`} /> : null}
+            </div>
+          </section>
+        )
+        return ctx.productTools ? (
+          <div className="sec-card-tools">
+            {view}
+            {ctx.productTools(product)}
+          </div>
+        ) : view
       },
     },
 
