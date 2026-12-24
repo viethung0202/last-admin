@@ -54,6 +54,9 @@ export function reviewPage(data: Data, config: Config, home: boolean, seo: boole
     const sampleRows = list && Object.entries(defaults).some(([k, v]) => Array.isArray(v) && v.length && asVi(props[k]) === asVi(v))
     if (sampleRows || texts.some(([k, v]) => v && asVi(v) === asVi(defaults[k]) && !/link|url/i.test(k) && !(list && k === 'title'))) issues.push({ key: `sample:${id}`, weight: 8, text: t('{block}: still the sample text', { block: name(config, b) }), block: b })
     if (texts.some(([k, v]) => fields[k]?.type === 'textarea' && String(v).length > 600)) issues.push({ key: `long:${id}`, weight: 5, text: t('{block}: text is long, visitors may skip it', { block: name(config, b) }), block: b })
+    // a FAQ with no questions, a gallery with no photos...: the block shows as an empty box on the live page
+    const emptyList = Object.entries(defaults).some(([k, v]) => Array.isArray(v) && v.length && Array.isArray(props[k]) && !(props[k] as unknown[]).length)
+    if (emptyList) issues.push({ key: `empty:${id}`, weight: 8, text: t('{block}: empty, nothing in it yet', { block: name(config, b) }), block: b })
     if (['Image', 'ImageWithText'].includes(b.item.type) && !str(props.imageUrl)) issues.push({ key: `img:${id}`, weight: 8, text: t('{block}: no image yet', { block: name(config, b) }), block: b })
     else if (b.item.type === 'Image' && !str(props.alt)) issues.push({ key: `alt:${id}`, weight: 3, text: t('{block}: no alt text (blind visitors and Google)', { block: name(config, b) }), block: b })
   }
@@ -72,12 +75,14 @@ export const WHY: Record<string, Why> = {
   sample: { why: 'Sample text makes the shop look unfinished, which lowers visitors\' trust.', source: 'NN/g: Trustworthiness in Web Design', url: 'https://www.nngroup.com/articles/trustworthy-design/' },
   long: { why: 'Most visitors scan a web page instead of reading word by word: long blocks get skipped.', source: 'NN/g: How Users Read on the Web', url: 'https://www.nngroup.com/articles/how-users-read-on-the-web/' },
   img: { why: 'Real photos of the products or the shop carry information visitors look for; an empty image box looks broken.', source: 'NN/g: Photos as Web Content', url: 'https://www.nngroup.com/articles/photos-as-web-content/' },
+  empty: { why: 'An empty block shows visitors a heading with nothing under it, which makes the shop look unfinished.', source: 'NN/g: Trustworthiness in Web Design', url: 'https://www.nngroup.com/articles/trustworthy-design/' },
   alt: { why: 'Screen readers read the alt text to blind visitors, and Google uses it to understand the image.', source: 'axe / Lighthouse rule "image-alt"; Google Images SEO', url: 'https://dequeuniversity.com/rules/axe/4.10/image-alt' },
 }
 // the rules with their weights, for "How is the score worked out?"
 const RULES: Array<[string, string, number]> = [
   ['seo', 'Google title and description', 15], ['hero', 'Hero banner at the top', 15], ['cta', 'A button to the products', 15], ['products', 'Products on the home page', 15],
   ['short', 'At least 3 blocks', 10], ['sample', 'No sample text left (per block)', 8], ['img', 'Image blocks have an image (per block)', 8],
+  ['empty', 'List blocks are not empty (per block)', 8],
   ['long', 'Long texts under 600 characters (per block)', 5], ['alt', 'Images have alt text (per block)', 3],
 ]
 

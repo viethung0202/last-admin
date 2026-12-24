@@ -89,6 +89,7 @@ export const errors: Record<string, string> = {
   'Daily AI generation limit reached': 'Đã hết lượt dùng AI hôm nay',
   'Wait for your current generations to finish': 'Hãy chờ các lượt AI đang chạy xong',
   'brief must be 10 to 2000 characters': 'Mô tả cần từ 10 đến 2000 ký tự',
+  'Write the real numbers in the brief (e.g. 8 years of roasting, 12,000 bags sold): the AI does not make up figures': 'Hãy ghi số liệu thật vào mô tả (ví dụ 8 năm rang, đã bán 12.000 túi): AI không tự bịa con số',
   'brief must be 2 to 500 characters': 'Mô tả cần từ 2 đến 500 ký tự',
   'input is too large': 'Nội dung gửi lên quá lớn',
   'Job not found': 'Không tìm thấy lượt sinh AI',

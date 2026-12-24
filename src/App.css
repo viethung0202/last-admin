@@ -284,6 +284,20 @@ nav {
   gap: 8px;
 }
 
+.ai-images { display: grid; gap: 12px; }
+.look-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.look-cards > small { grid-column: 1 / -1; }
+.look-cards .look-card { display: grid; align-content: start; gap: 4px; padding: 8px; text-align: left; background: #ffffff; color: #1f1f1f; border: 1px solid #e2e2e2; border-radius: 10px; font-weight: 400; cursor: pointer; }
+.look-cards .look-card:hover { background: #fafafa; }
+.look-cards .look-card.on { background: #ffffff; border-color: #1f1f1f; box-shadow: 0 0 0 1px #1f1f1f; }
+.look-card b { font-size: 13px; }
+.look-card small { font-size: 11px; color: #6b6b6b; line-height: 1.35; }
+.look-swatch { position: relative; display: flex; align-items: center; height: 44px; padding: 0 10px; border-radius: 6px; font-size: 20px; }
+.look-swatch i { position: absolute; right: 10px; width: 18px; height: 18px; border-radius: 50%; }
+.ai-image-field { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.ai-image-field > label { flex: 1; min-width: 220px; }
+.ai-image-field > small { flex-basis: 100%; margin-top: -4px; }
+
 .inline-form select {
   width: auto;
 }

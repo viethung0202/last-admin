@@ -43,15 +43,16 @@ function currentText(props: Props) {
 }
 
 export async function generate(slug: string, token: string, type: string, brief: string) {
-  const result = await runAiJob<{ content?: Array<{ type: string; props: Props }> }>(slug, token, { brief: KINDS[type].hint(brief).slice(0, 2000), section: type })
+  const result = await runAiJob<{ content?: Array<{ type: string; props: Props }>; backend?: string }>(slug, token, { brief: KINDS[type].hint(brief).slice(0, 2000), section: type })
   const content = result?.content ?? []
   const section = KINDS[type].from.map((from) => content.find((s) => s.type === from)).find(Boolean)
   if (!section) throw new Error(t('The AI did not write this kind of section. Try a more specific brief.'))
   const { id: _id, ...props } = adapt(type, section)
   // the fine-tuned model writes a whole store's home-page copy from the brief (a promo ends up in a Banner, the Hero
-  // gets a generic slogan): the base model then rewrites this block's top texts to say what the brief asks
+  // gets a generic slogan): the base model then rewrites this block's top texts to say what the brief asks.
+  // Gemini already follows the brief, and that rewrite flattens its evocative titles, so it is skipped there.
   const texts = Object.fromEntries(Object.entries(props).filter(([k, v]) => FOLLOW_KEYS.includes(k) && typeof v === 'string' && v.trim())) as Record<string, string>
-  if (type === 'Banner' || !Object.keys(texts).length) return props // a Banner already carries the brief's words
+  if (type === 'Banner' || result?.backend === 'gemini' || !Object.keys(texts).length) return props // a Banner already carries the brief's words
   const followed = await rewriteFields(slug, token, 'follow', texts, brief).catch(() => ({})) // ponytail: on failure keep the model's copy
   return { ...props, ...followed }
 }
@@ -150,7 +151,7 @@ export function AiSectionPanel({ slug, token, notify }: { slug: string; token: s
         placeholder={selected ? t('Optional: what to change, e.g. warmer tone, mention free shipping') : t('e.g. Summer sale 20% off all dresses')}
       />
       <button type="button" disabled={busy} onClick={() => void run()}>
-        {busy ? t('Writing… (1–2 minutes)') : selected ? t('Rewrite with AI') : t('Create with AI')}
+        {busy ? t('Writing… (about 15 seconds)') : selected ? t('Rewrite with AI') : t('Create with AI')}
       </button>
     </div>
   )
