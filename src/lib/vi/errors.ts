@@ -102,6 +102,14 @@ export const errors: Record<string, string> = {
   'input.blocks must be 1 to 40 blocks': 'Trang chưa có khối nào để AI nhận xét',
   'Timed out': 'Quá thời gian chờ',
   'fetch failed': 'Không kết nối được dịch vụ AI',
+  // AI service messages that reach the merchant (image -> page, one section, provider down)
+  'image must be a data: URL or an uploaded image': 'Ảnh mẫu phải được tải lên từ máy (nút Tải ảnh lên), không dùng link ảnh từ trang khác',
+  'image must be a supported image under 8 MB': 'Ảnh mẫu phải là ảnh JPG, PNG hoặc WebP dưới 8 MB',
+  'not an image, or larger than 8 MB': 'File không phải ảnh hoặc lớn hơn 8 MB',
+  'Gemini returned no image layout': 'AI chưa đọc được bố cục từ ảnh này. Hãy thử ảnh chụp rõ hơn.',
+  'The image provider is unavailable': 'Dịch vụ AI đọc ảnh đang tạm lỗi. Hãy thử lại sau.',
+  'The AI provider is unavailable': 'Dịch vụ AI đang tạm lỗi. Hãy thử lại sau.',
+  'The model did not produce a valid section': 'AI viết khối bị lỗi. Hãy bấm Tạo lại.',
   'Unknown error': 'Lỗi không xác định',
 }
 

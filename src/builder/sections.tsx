@@ -411,7 +411,7 @@ function Button({ label, href, light, second }: { label?: ReactNode; href?: unkn
 }
 
 // The app's page runs in a sandboxed iframe without allow-same-origin: it cannot touch the shop's
-// DOM, cookies or storage. It gets its settings in the query string (plus shop, block, and product on
+// DOM, cookies or storage. It gets its settings in the query string (plus shop, block, locale, and product on
 // product templates) and may ask for a height with parent.postMessage({ type: 'hula:resize', height }, '*').
 // Links may move the shop page only when the shopper clicks one (allow-top-navigation-by-user-activation).
 function AppFrame({ app, block, settings, shop, product }: { app: string; block: AppBlockDef; settings: Record<string, unknown>; shop?: string; product?: string }) {
@@ -433,6 +433,8 @@ function AppFrame({ app, block, settings, shop, product }: { app: string; block:
   const url = new URL(src)
   url.searchParams.set('shop', shop ?? '')
   url.searchParams.set('block', `${app}/${block.handle}`)
+  // the storefront language (set from the store's theme), so an app can match the page: 'vi' or 'en'
+  url.searchParams.set('locale', document.documentElement.lang || 'vi')
   if (product) url.searchParams.set('product', product)
   for (const f of block.fields) url.searchParams.set(f.key, String(settings[f.key] ?? ''))
   return (
