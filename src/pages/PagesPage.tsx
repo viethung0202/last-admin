@@ -133,10 +133,8 @@ Giọng văn: [ấm áp / sang trọng / trẻ trung…]`
     setBrief(exampleBrief)
     setProductId('')
   }
-  const [productId, setProductId] = useState('') // '' = whole home page; 'image' = screenshot; 'page' = published page; else product
+  const [productId, setProductId] = useState('') // '' = whole home page; 'image' = screenshot; else product
   const [reference, setReference] = useState('') // uploaded screenshot / sketch the vision model reads
-  const [referenceStoreSlug, setReferenceStoreSlug] = useState('ui24413')
-  const [referencePageSlug, setReferencePageSlug] = useState('mua-sen')
   const [backgroundImage, setBackgroundImage] = useState('')
   const [heroImage, setHeroImage] = useState('')
   const [storyImage, setStoryImage] = useState('')
@@ -156,7 +154,7 @@ Giọng văn: [ấm áp / sang trọng / trẻ trung…]`
     },
   )
   const jobs = useQuery<AiJob[]>(['ai-jobs', store.slug], () => apiRequest(`/stores/${store.slug}/ai/pages`, { token }), { initialData: [] })
-  const generateMutation = useMutation<{ brief: string; look?: string; images?: { reference?: string; background?: string; hero?: string; story?: string }; referencePage?: { storeSlug: string; pageSlug: string } }, AiJob>(
+  const generateMutation = useMutation<{ brief: string; look?: string; images?: { reference?: string; background?: string; hero?: string; story?: string } }, AiJob>(
     (body) => apiRequest(`/stores/${store.slug}/ai/pages`, { method: 'POST', token, body: JSON.stringify(body) }),
     {
       onSuccess: async (job) => {
@@ -310,7 +308,6 @@ Giọng văn: [ấm áp / sang trọng / trẻ trung…]`
           const product = products.data.find((x) => x.id === productId)
           if (product) return void productMutation.mutate(product).finally(() => setStep('')).catch(() => undefined)
           if (productId === 'image') return void generateMutation.mutate({ brief: brief.trim(), images: { reference } }).then(() => setBrief(''), () => undefined)
-          if (productId === 'page') return void generateMutation.mutate({ brief: brief.trim(), referencePage: { storeSlug: referenceStoreSlug.trim(), pageSlug: referencePageSlug.trim() }, images: { background: backgroundImage.trim(), hero: heroImage.trim(), story: storyImage.trim() } }).then(() => setBrief(''), () => undefined)
           generateMutation.mutate({ brief, ...(aiStyle ? { look: aiStyle } : {}), images: { background: backgroundImage.trim(), hero: heroImage.trim(), story: storyImage.trim() } }).then(() => setBrief(''), () => undefined)
         }}
       >
@@ -320,7 +317,6 @@ Giọng văn: [ấm áp / sang trọng / trẻ trung…]`
           <select value={productId} onChange={(e) => setProductId(e.target.value)}>
             <option value="">{t('Home page for the whole store')}</option>
             <option value="image">{t('Home page from a reference image')}</option>
-            <option value="page">{t('Page from a published reference')}</option>
             {products.data.map((x) => (
               <option key={x.id} value={x.id}>
                 {t('Page for one product')}: {x.name}
@@ -335,14 +331,7 @@ Giọng văn: [ấm áp / sang trọng / trẻ trung…]`
             <small className="muted">{t('A screenshot of a shop you like, or a sketch of the page. The AI copies its sections and their order, then writes your own content.')}</small>
           </div>
         ) : null}
-        {productId === 'page' ? (
-          <div className="inline-form">
-            <label>{t('Reference store slug')}<input value={referenceStoreSlug} onChange={(e) => setReferenceStoreSlug(e.target.value)} required pattern="[a-z0-9]+(-[a-z0-9]+)*" /></label>
-            <label>{t('Reference page slug')}<input value={referencePageSlug} onChange={(e) => setReferencePageSlug(e.target.value)} required pattern="[a-z0-9]+(-[a-z0-9]+)*" /></label>
-            <small className="muted">{t('Default: Tiệm Trà Sen / Mùa sen. The reference page must be published. AI rewrites its content for your store.')}</small>
-          </div>
-        ) : null}
-        {!productId || productId === 'page' ? (
+        {!productId ? (
           <div className="ai-images">
             {([
               ['Cover photo at the top of the page', 'The first big photo visitors see, behind the main title. Use your best wide product or shop photo.', heroImage, setHeroImage],
@@ -360,7 +349,7 @@ Giọng văn: [ấm áp / sang trọng / trẻ trung…]`
           </div>
         ) : null}
         {/* ví dụ mẫu theo ngành: nhấn vào để điền ngay vào ô mô tả */}
-        {productId === 'page' ? null : <div className="example-chips">
+        <div className="example-chips">
           <small className="muted">{t('Ví dụ mẫu (nhấn để dùng):')}</small>
           <button type="button" className="example-chip" onClick={() => useExample(PROMPT_FRAME)} title={PROMPT_FRAME}>
             {t('Fill-in frame')}
@@ -377,9 +366,9 @@ Giọng văn: [ấm áp / sang trọng / trẻ trung…]`
             </button>
           ))}
           <small className="muted example-note">{t('Numbers and quotes in the examples are made up: replace them with your own, or the AI will put them on your page.')}</small>
-        </div>}
+        </div>
         <label>
-          {productId === 'image' ? t('Anything to add (optional)') : productId === 'page' ? t('Describe your store and the content you want') : t('Describe your store and the look you want')}
+          {productId === 'image' ? t('Anything to add (optional)') : t('Describe your store and the look you want')}
           <textarea
             value={brief}
             onChange={(e) => setBrief(e.target.value)}
@@ -414,7 +403,7 @@ Giọng văn: [ấm áp / sang trọng / trẻ trung…]`
         <div className="actions">
           <button
             type="submit"
-            disabled={(productId === 'image' ? !reference : productId === 'page' ? brief.trim().length < 10 || !referenceStoreSlug.trim() || !referencePageSlug.trim() : productId ? false : brief.trim().length < 10) || generateMutation.isPending || productMutation.isPending}
+            disabled={(productId === 'image' ? !reference : productId ? false : brief.trim().length < 10) || generateMutation.isPending || productMutation.isPending}
           >
             {t('Generate')}
           </button>

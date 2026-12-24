@@ -210,8 +210,10 @@ function PageLookButton() {
 }
 
 // the canvas texts get data-field=<prop>, so a right-click there knows which field to size (builder/TextMenu.tsx)
+// an empty inline text is still a (truthy) element, so `p.buttonLabel ? <Button/> : null` drew an empty button in the
+// editor only: give the block '' then, as on the live site (the text is added from the fields panel)
 const markInline = (p: Record<string, unknown>) =>
-  Object.fromEntries(Object.entries(p).map(([k, v]) => [k, INLINE.has(k) && isValidElement(v) ? <span data-field={k}>{v}</span> : v]))
+  Object.fromEntries(Object.entries(p).map(([k, v]) => [k, INLINE.has(k) && isValidElement(v) ? (String((v.props as { value?: unknown }).value ?? '').trim() ? <span data-field={k}>{v}</span> : '') : v]))
 
 // Puck hands render() only the props that have a field; fontSizes has no input of its own (the boxes sit by each text)
 const FONT_SIZES_FIELD = { type: 'custom' as const, render: () => <></> }

@@ -168,7 +168,13 @@ const str = (value: unknown) => {
 }
 // a text prop to display: in the editor Puck hands over its inline-edit element for the text fields typed on the
 // canvas (admin PageEditorPage INLINE), on the storefront it is the string. Use str() where the value is logic or an attribute.
-const txt = (value: unknown): ReactNode => (typeof value === 'string' || isValidElement(value) ? value : '')
+// in the editor a text is an inline-edit element; an empty one counts as no text (no empty caption / " · " / heading)
+const txt = (value: unknown): ReactNode =>
+  typeof value === 'string' || (isValidElement(value) && !emptyInline(value)) ? value : ''
+const emptyInline = (el: { props: unknown }) => {
+  const props = el.props as { value?: unknown }
+  return 'value' in props && !String(props.value ?? '').trim()
+}
 
 // YouTube / Vimeo page URL -> privacy-friendly embed URL; anything else is not embedded
 export function videoEmbed(url: unknown): string | undefined {
@@ -1670,7 +1676,7 @@ export function createSections(ctx: SectionContext): Record<string, SectionDef> 
               <div key={i}>
                 <strong>
                   <CountUp value={Math.max(0, Math.round((Number(it.value) || 0) * 100) / 100)} />
-                  {str(it.suffix)}
+                  {/^\p{L}/u.test(str(it.suffix)) ? ' ' : ''}{str(it.suffix)}{/* a word unit reads "8 năm"; +, %, k stay attached */}
                 </strong>
                 <span>{txt(it.label)}</span>
               </div>
