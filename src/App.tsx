@@ -59,7 +59,7 @@ const onAdminPath = () => location.pathname.replace(/\/+$/, '') === ADMIN_PATH
 function routeFromHash(): { tab: Tab; param?: string; id?: string } {
   const [tab, param, id] = location.hash.replace(/^#\/?/, '').split('/')
   if (tab === 'platform') return { tab, param, id }
-  if (onAdminPath()) return { tab: 'platform', param: 'stores' }
+  if (onAdminPath()) return { tab: 'platform', param: 'analytics' }
   return TABS.includes(tab) ? { tab: tab as Tab, param } : { tab: 'home' }
 }
 
@@ -180,7 +180,7 @@ function App() {
         {user ? (
           <div className="account">
             {isAdmin && !adminPath ? (
-              <a className="ghost" href={`${ADMIN_PATH}#/platform/stores`}>
+              <a className="ghost" href={`${ADMIN_PATH}#/platform/analytics`}>
                 {t('Platform')}
               </a>
             ) : null}
@@ -252,7 +252,7 @@ function App() {
               <TemplateEditorPage key={id} id={id} token={token} notify={setMessage} />
             </Suspense>
           ) : (
-            <PlatformPage token={token} notify={setMessage} section={param || 'stores'} />
+            <PlatformPage token={token} notify={setMessage} section={param || 'analytics'} />
           )
         ) : !pageProps && storesQuery.isLoading && storesQuery.data.length === 0 ? (
           <div className="empty">{t('Loading...')}</div>

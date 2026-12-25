@@ -143,6 +143,8 @@ export type PlatformMerchant = {
   email: string
   name: string
   createdAt: string
+  disabledAt: string | null
+  platformAdmin: boolean
   stores: Array<{ slug: string; name: string; status: string; role: Role }>
 }
 

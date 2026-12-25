@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { apiRequest, useMutation, useQuery } from '../lib/api'
 import { formatDate } from '../lib/format'
-import type { AiJob, PlatformMerchant, PlatformStats, PlatformStore, TemplateSummary } from '../lib/types'
+import type { AiJob, PlatformStats, PlatformStore, TemplateSummary } from '../lib/types'
 import { starterHome } from '../builder/sections'
 import { t } from '../lib/i18n'
 import { PlatformApps } from './PlatformApps'
+import { PlatformAnalytics } from './PlatformAnalytics'
+import { PlatformMerchants } from './PlatformMerchants'
 
 type Props = { token: string; notify: (message: string) => void; section?: string }
 
 const SECTIONS = [
+  ['analytics', t('Analytics')],
   ['stores', t('Stores')],
   ['merchants', t('Merchants')],
   ['templates', t('Templates')],
@@ -17,7 +20,7 @@ const SECTIONS = [
 ] as const
 
 // Platform admin (operator of the SaaS): lock stores, see merchants, curate templates and apps.
-export function PlatformPage({ token, notify, section = 'stores' }: Props) {
+export function PlatformPage({ token, notify, section = 'analytics' }: Props) {
   const stats = useQuery<PlatformStats | null>(['platform-stats', token], () => apiRequest('/platform/stats', { token }), { initialData: null })
   const s = stats.data
   return (
@@ -48,8 +51,9 @@ export function PlatformPage({ token, notify, section = 'stores' }: Props) {
           </button>
         ))}
       </div>
+      {section === 'analytics' ? <PlatformAnalytics token={token} /> : null}
       {section === 'stores' ? <Stores token={token} notify={notify} onChange={stats.refetch} /> : null}
-      {section === 'merchants' ? <Merchants token={token} /> : null}
+      {section === 'merchants' ? <PlatformMerchants token={token} notify={notify} onChange={stats.refetch} /> : null}
       {section === 'templates' ? <Templates token={token} notify={notify} onChange={stats.refetch} /> : null}
       {section === 'apps' ? <PlatformApps token={token} notify={notify} /> : null}
     </section>
@@ -146,38 +150,6 @@ function Stores({ token, notify, onChange }: Omit<Props, 'section'> & { onChange
         {query.data.length === 0 && !query.isLoading ? <div className="empty">{t('No stores found.')}</div> : null}
       </div>
     </>
-  )
-}
-
-function Merchants({ token }: { token: string }) {
-  const query = useQuery<PlatformMerchant[]>(['platform-merchants'], () => apiRequest('/platform/merchants', { token }), { initialData: [] })
-  return (
-    <div className="panel flush">
-      {query.error ? <div className="notice">{query.error}</div> : null}
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>{t('Merchant')}</th>
-            <th>{t('Stores')}</th>
-            <th>{t('Joined')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {query.data.map((m) => (
-            <tr key={m.id}>
-              <td>
-                <strong>{m.name}</strong>
-                <div className="muted">{m.email}</div>
-              </td>
-              <td className="muted">
-                {m.stores.length ? m.stores.map((s) => `${s.name} (${s.role === 'OWNER' ? t('owner') : t('staff')}${s.status === 'SUSPENDED' ? `, ${t('suspended')}` : ''})`).join(', ') : '—'}
-              </td>
-              <td className="muted">{formatDate(m.createdAt)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   )
 }
 
