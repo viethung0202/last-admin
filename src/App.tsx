@@ -49,12 +49,17 @@ const TABS: readonly string[] = ['settings', ...GROUPS.flatMap(([, tabs]) => tab
 
 type Tab = (typeof NAV)[number][0] | (typeof SUBTABS)[keyof typeof SUBTABS][number][0] | 'platform'
 
+// The platform admin has its own address, /hula-admin (sign-in + platform pages only); merchants never land there.
+const ADMIN_PATH = '/hula-admin'
+const onAdminPath = () => location.pathname.replace(/\/+$/, '') === ADMIN_PATH
+
 // #/pages -> {tab:'pages'}, #/products/abc -> {tab:'products', param:'abc'}
 // keeps the page on refresh and makes links like href="#/home" work
 // #/platform/templates/abc -> {tab:'platform', param:'templates', id:'abc'}
 function routeFromHash(): { tab: Tab; param?: string; id?: string } {
   const [tab, param, id] = location.hash.replace(/^#\/?/, '').split('/')
   if (tab === 'platform') return { tab, param, id }
+  if (onAdminPath()) return { tab: 'platform', param: 'stores' }
   return TABS.includes(tab) ? { tab: tab as Tab, param } : { tab: 'home' }
 }
 
@@ -62,6 +67,7 @@ function routeFromHash(): { tab: Tab; param?: string; id?: string } {
 // The page inside the store stays in the hash, so every href="#/..." link keeps working.
 const slugFromPath = () => decodeURIComponent(location.pathname.match(/^\/store\/([^/]+)/)?.[1] ?? '')
 function storeUrl(slug: string, hash = '#/home') {
+  if (onAdminPath()) return `${ADMIN_PATH}${hash.startsWith('#/platform') ? hash : ''}`
   return slug ? `/store/${encodeURIComponent(slug)}${hash}` : `/${hash.startsWith('#/platform') ? hash : ''}`
 }
 
@@ -95,7 +101,7 @@ function App() {
   }, [])
   // keep the address bar on /store/<slug> (e.g. a store restored from localStorage on "/")
   useEffect(() => {
-    if (storeSlug && slugFromPath() !== storeSlug) history.replaceState(null, '', storeUrl(storeSlug, location.hash || '#/home'))
+    if (storeSlug && !onAdminPath() && slugFromPath() !== storeSlug) history.replaceState(null, '', storeUrl(storeSlug, location.hash || '#/home'))
   }, [storeSlug])
 
   const storesQuery = useQuery<Store[]>(
@@ -112,6 +118,7 @@ function App() {
   )
   const isAdmin = Boolean(token) && adminQuery.data
   const onPlatform = isAdmin && tab === 'platform'
+  const adminPath = onAdminPath()
 
   // expired/invalid token -> back to login
   useEffect(() => {
@@ -172,9 +179,9 @@ function App() {
         <span className="topbar-store">{store ? store.name : ''}</span>
         {user ? (
           <div className="account">
-            {isAdmin ? (
-              <a className={`ghost${onPlatform ? ' active' : ''}`} href={onPlatform ? '#/home' : '#/platform/stores'}>
-                {onPlatform ? t('Back to store') : t('Platform')}
+            {isAdmin && !adminPath ? (
+              <a className="ghost" href={`${ADMIN_PATH}#/platform/stores`}>
+                {t('Platform')}
               </a>
             ) : null}
             {store && !onPlatform ? (
@@ -226,7 +233,19 @@ function App() {
         {authLink ? (
           <AuthLink key={authLink[2]} kind={authLink[1] as 'reset' | 'google'} code={authLink[2]} onSignedIn={signIn} />
         ) : !user || !token ? (
-          <AuthPanel onSignedIn={signIn} notify={setMessage} />
+          <AuthPanel onSignedIn={signIn} notify={setMessage} loginOnly={adminPath} />
+        ) : adminPath && !onPlatform ? (
+          adminQuery.isLoading ? (
+            <div className="empty">{t('Loading...')}</div>
+          ) : (
+            <section className="panel auth-panel">
+              <h2>{t('Platform admin')}</h2>
+              <p className="muted">{t('This account is not a platform admin.')}</p>
+              <button type="button" onClick={signOut}>
+                {t('Sign out')}
+              </button>
+            </section>
+          )
         ) : onPlatform ? (
           param === 'templates' && id ? (
             <Suspense fallback={<div className="empty">{t('Loading editor...')}</div>}>
@@ -283,9 +302,11 @@ function App() {
 function AuthPanel({
   onSignedIn,
   notify,
+  loginOnly = false,
 }: {
   onSignedIn: (data: { user: User; token: string }) => void
   notify: (message: string) => void
+  loginOnly?: boolean // /hula-admin: platform admins are set in the server env, so no sign-up or Google there
 }) {
   const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login')
   const [form, setForm] = useState({ name: '', email: '', password: '' })
@@ -304,11 +325,11 @@ function AuthPanel({
   return (
     <section className="panel auth-panel">
       <div>
-        <p className="eyebrow">{t('Access')}</p>
+        <p className="eyebrow">{loginOnly ? t('Platform admin') : t('Access')}</p>
         <h2>{mode === 'login' ? t('Sign in') : mode === 'forgot' ? t('Reset your password') : t('Create merchant account')}</h2>
       </div>
       <LanguageSelect />
-      <div className="segmented">
+      {loginOnly ? null : <div className="segmented">
         {(['login', 'register'] as const).map((value) => (
           <button
             key={value}
@@ -323,7 +344,7 @@ function AuthPanel({
             {value === 'login' ? t('Login') : t('Register')}
           </button>
         ))}
-      </div>
+      </div>}
       <form onSubmit={submit} className="form-grid">
         {mode === 'register' ? (
           <label>
@@ -360,7 +381,7 @@ function AuthPanel({
           </button>
         ) : null}
       </form>
-      {google.data.enabled && mode !== 'forgot' ? (
+      {google.data.enabled && mode !== 'forgot' && !loginOnly ? (
         <>
           <div className="auth-divider">{t('or')}</div>
           <a className="google-btn" href={`${API_URL}/auth/google/start`}>

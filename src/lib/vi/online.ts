@@ -120,6 +120,7 @@ export const online: Record<string, string> = {
   'Pages': 'Trang',
   'Platform': 'Nền tảng',
   'Platform admin': 'Quản trị nền tảng',
+  'This account is not a platform admin.': 'Tài khoản này không có quyền quản trị nền tảng.',
   'Products': 'Sản phẩm',
   'Publish': 'Xuất bản',
   'Published': 'Đã xuất bản',
